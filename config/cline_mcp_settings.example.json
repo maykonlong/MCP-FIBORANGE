@@ -1,0 +1,23 @@
+{
+  "mcpServers": {
+    "mt5-native": {
+      "type": "streamable-http",
+      "url": "http://127.0.0.1:22346/mcp",
+      "headers": {
+        "Authorization": "Bearer SEU_TOKEN_AQUI"
+      },
+      "alwaysAllow": [
+        "account_info",
+        "get_symbol_info_tick",
+        "copy_rates_from_pos",
+        "positions_get",
+        "orders_get",
+        "history_orders_get",
+        "chart_info",
+        "news_list",
+        "economic_calendar"
+      ],
+      "disabled": false
+    }
+  }
+}

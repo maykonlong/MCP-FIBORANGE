@@ -1,0 +1,7 @@
+{
+  "modo": "ativo",
+  "vetar_direcao": [],
+  "max_trades_dia": 1,
+  "fator_volume": 1.0,
+  "observacoes": "Conta pequena: 1 contrato, meta R$ 100/dia, stop R$ 50/dia, max 1 trade/dia."
+}

@@ -1,0 +1,23 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+
+# Logs gerados pelo agente (memos da IA, relatórios)
+logs/
+
+# Dados brutos baixados (evita subir CSVs grandes/parciais)
+data/*.csv
+data/WIN$N_*.csv
+
+# IDE / SO
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Ambientes
+.env
+*.log

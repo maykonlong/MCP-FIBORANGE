@@ -1,0 +1,9 @@
+{
+  "_nota": "EDITAR com os eventos reais (Copom, Fed, payroll, IPCA...). Datas abaixo sao EXEMPLOS. O agente bloqueia entradas na janela indicada e por blackout_horas (1h) depois do evento.",
+  "eventos": [
+    {"data": "2026-10-28", "inicio": "08:30", "fim": "09:30", "label": "IPCA (exemplo)"},
+    {"data": "2026-11-04", "inicio": "08:30", "fim": "09:30", "label": "Copom (exemplo)"},
+    {"data": "2026-11-06", "inicio": "09:00", "fim": "10:00", "label": "Payroll EUA (exemplo)"},
+    {"data": "2026-11-20", "inicio": "09:00", "fim": "10:00", "label": "Fed/FOMC (exemplo)"}
+  ]
+}
