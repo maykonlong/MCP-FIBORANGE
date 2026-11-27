@@ -5,8 +5,8 @@ via API JSON do Yahoo Finance, usando APENAS a stdlib (sem numpy/pandas,
 que são bloqueados pela política de Controle de Aplicativo desta máquina).
 
 Como o WIN (mini índice) ≈ IBOV (base pequena), os pontos do ^BVSP servem
-de proxy real para testar a lógica FIMATHE. O CSV é salvo no formato que o
-mock_fimathe_mcp._load_or_generate() já entende:
+de proxy real para testar a lógica FIBORANGE. O CSV é salvo no formato que o
+mock_fiborange_mcp._load_or_generate() já entende:
 
     time,open,high,low,close,volume
 

@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """
-ia_supervisor.py — Camada de supervisionamento da IA (Cline) sobre o agente FIMATHE.
+ia_supervisor.py — Camada de supervisionamento da IA (Cline) sobre o agente FIBORANGE.
 
 Arquitetura "cérebro duplo":
-  - AGENTE AUTÔNOMO (agent_fimathe.py): executa as regras mecânicas — canal,
+  - AGENTE AUTÔNOMO (agent_fiborange.py): executa as regras mecânicas — canal,
     gatilho, score, gestão de posição, limites. Sem emoção, sem opinião.
   - IA SUPERVISORA (Cline): decide o MACRO — lê notícias, contexto de mercado,
     eventos e pode intervir no agente em tempo real escrevendo diretivas.

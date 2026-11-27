@@ -9,7 +9,7 @@ for stream in (sys.stdout, sys.stderr):
         stream.reconfigure(encoding="utf-8", errors="replace")
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from mock_fimathe_mcp import _load_or_generate  # noqa: E402
+from mock_fiborange_mcp import _load_or_generate  # noqa: E402
 
 candles = _load_or_generate()
 n = len(candles)

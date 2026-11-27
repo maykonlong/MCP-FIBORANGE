@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-backtest_diario.py — Relatorio dia a dia do agente FIMATHE (com custos e limites).
+backtest_diario.py — Relatorio dia a dia do agente FIBORANGE (com custos e limites).
 
 Mostra, para cada dia pregao: entradas, WIN/LOSS, pontos do dia (ja descontando
 custos), limites diarios/semanais atingidos e o detalhe de cada trade com
@@ -19,7 +19,7 @@ from dataclasses import replace
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from agent_fimathe import AgentConfig, perfil, run_agent_backtest  # noqa: E402
+from agent_fiborange import AgentConfig, perfil, run_agent_backtest  # noqa: E402
 
 
 def main() -> int:
@@ -29,7 +29,7 @@ def main() -> int:
                 stream.reconfigure(encoding="utf-8", errors="replace")
             except Exception:
                 pass
-    ap = argparse.ArgumentParser(description="Relatorio dia a dia — Agente FIMATHE")
+    ap = argparse.ArgumentParser(description="Relatorio dia a dia — Agente FIBORANGE")
     ap.add_argument("--inicio", type=int, default=0)
     ap.add_argument("--fim", type=int, default=24)
     ap.add_argument("--perfil", default="conservador",
@@ -60,7 +60,7 @@ def main() -> int:
         dias.setdefault(tr["gatilho"][:10], []).append(tr)
 
     print("=" * 78)
-    print(f"RELATORIO DIARIO — AGENTE FIMATHE ({args.perfil.upper()}) — dados reais ^BVSP, com custos")
+    print(f"RELATORIO DIARIO — AGENTE FIBORANGE ({args.perfil.upper()}) — dados reais ^BVSP, com custos")
     print(f"Perfil: alvo1={cfg.fib_alvo:.3f}R alvo2={cfg.fib_alvo2:.3f}R "
           f"trail_at={cfg.trail_at:.3f}R trail_dist={cfg.trail_dist:.3f}R")
     print(f"Limites: stop_diario={limite_dia:.0f} pts | meta_diaria={meta_dia:.0f} pts "

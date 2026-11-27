@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-comparar_limites.py — Compara o backtest do agente FIMATHE com diferentes
+comparar_limites.py — Compara o backtest do agente FIBORANGE com diferentes
 orcamentos de risco (stop_diario / meta_diaria / stop_semanal).
 
 Mostra como os circuit breakers e o position sizing mudam o resultado.
@@ -15,7 +15,7 @@ from dataclasses import replace
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from agent_fimathe import AgentConfig, run_agent_backtest  # noqa: E402
+from agent_fiborange import AgentConfig, run_agent_backtest  # noqa: E402
 
 CENARIOS = [
     ("Protecao maxima (600/dia)",  600.0,  1500.0,  2000.0),
@@ -34,7 +34,7 @@ def main() -> int:
                 pass
     base = AgentConfig()
     print("=" * 84)
-    print("COMPARACAO DE ORCAMENTOS DE RISCO — AGENTE FIMATHE (dados reais ^BVSP)")
+    print("COMPARACAO DE ORCAMENTOS DE RISCO — AGENTE FIBORANGE (dados reais ^BVSP)")
     print(f"custo={base.custo_pts:.0f} pts/contrato | volume_max={base.volume} "
           f"| min_score={base.min_score} | canal {base.atr_min:.0f}-{base.atr_max:.0f}")
     print("=" * 84)

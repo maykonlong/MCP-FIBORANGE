@@ -1,7 +1,7 @@
-﻿#!/usr/bin/env python3
+#!/usr/bin/env python3
 """
-mock_fimathe_mcp.py — Servidor MCP simulado (mock) para testar o agente
-FIMATHE **sem MT5, sem token e sem dependências externas**.
+mock_fiborange_mcp.py — Servidor MCP simulado (mock) para testar o agente
+FIBORANGE **sem MT5, sem token e sem dependências externas**.
 
 Implementa o protocolo MCP (stdio, JSON-RPC 2.0) com a biblioteca padrão —
 ideal para máquinas com política de Controle de Aplicativo que bloqueia
@@ -11,13 +11,13 @@ Tools simuladas:
   - get_candles(symbol, timeframe, count)  → candles M15 do WIN$N (sintéticos ou CSV)
   - get_account_info()                     → conta demo simulada (saldo BRL)
   - get_positions() / send_order() / close_position()
-  - calculate_fimathe_channel(...)         → Canal de Referência (CR), Zona Neutra (ZN),
+  - calculate_fiborange_channel(...)         → Canal de Referência (CR), Zona Neutra (ZN),
     níveis de Fibonacci 0/50/100/200% e verificação de gatilho (fechamento fora do CR)
 
 Uso:
-  python mock_fimathe_mcp.py              # roda como servidor MCP (stdio, para o Cline)
-  python mock_fimathe_mcp.py --selftest   # teste rápido sem MCP (valida as funções)
-  python mock_fimathe_mcp.py --client     # teste end-to-end do protocolo (subprocess)
+  python mock_fiborange_mcp.py              # roda como servidor MCP (stdio, para o Cline)
+  python mock_fiborange_mcp.py --selftest   # teste rápido sem MCP (valida as funções)
+  python mock_fiborange_mcp.py --client     # teste end-to-end do protocolo (subprocess)
 
 Dados: se existir data/WIN$N_M15.csv (exportado do MT5/TradingView), é usado;
 caso contrário, gera dados sintéticos determinísticos (seed fixa).
@@ -138,7 +138,7 @@ def _ensure_data() -> list[Candle]:
 
 
 # ---------------------------------------------------------------------------
-# Lógica FIMATHE (simplificada, para validação do agente)
+# Lógica FIBORANGE (simplificada, para validação do agente)
 # ---------------------------------------------------------------------------
 def calculate_channel(lookback: int = 20) -> dict[str, Any]:
     """
@@ -276,7 +276,7 @@ def _t_close_position(args: dict[str, Any]) -> Any:
     return {"error": f"Ticket {ticket} não encontrado"}
 
 
-def _t_calculate_fimathe_channel(args: dict[str, Any]) -> Any:
+def _t_calculate_fiborange_channel(args: dict[str, Any]) -> Any:
     return calculate_channel(int(args.get("lookback", 20)))
 
 
@@ -334,15 +334,15 @@ TOOLS: dict[str, dict[str, Any]] = {
         },
         "handler": _t_close_position,
     },
-    "calculate_fimathe_channel": {
-        "description": "Calcula CR, ZN, Fibonacci 0/50/100/200% e o gatilho FIMATHE.",
+    "calculate_fiborange_channel": {
+        "description": "Calcula CR, ZN, Fibonacci 0/50/100/200% e o gatilho FIBORANGE.",
         "inputSchema": {
             "type": "object",
             "properties": {
                 "lookback": {**_NUM, "description": "Candles do canal (padrão 20)"},
             },
         },
-        "handler": _t_calculate_fimathe_channel,
+        "handler": _t_calculate_fiborange_channel,
     },
     "reset_simulation": {
         "description": "Zera posições e volta o saldo ao valor inicial.",
@@ -367,7 +367,7 @@ def _handle_request(req: dict[str, Any]) -> dict[str, Any] | None:
             "result": {
                 "protocolVersion": "2024-11-05",
                 "capabilities": {"tools": {}},
-                "serverInfo": {"name": "mt5-mock-fimathe", "version": "1.0.0"},
+                "serverInfo": {"name": "mt5-mock-fiborange", "version": "1.0.0"},
             },
         }
     if method == "notifications/initialized":
@@ -429,11 +429,11 @@ def run_server() -> None:
 # Testes
 # ---------------------------------------------------------------------------
 def _selftest() -> int:
-    print("=== SELFTEST — mock FIMATHE ===")
+    print("=== SELFTEST — mock FIBORANGE ===")
     candles = _ensure_data()
     print(f"Candles carregados: {len(candles)} (último: {candles[-1].time})")
     ch = calculate_channel(20)
-    print("\nCanal de Referência (FIMATHE):")
+    print("\nCanal de Referência (FIBORANGE):")
     for k, v in ch.items():
         print(f"  {k}: {v}")
     print("\nÚltimo preço:", _last_price())
@@ -477,8 +477,8 @@ def _client_test() -> int:
     print(rpc("tools/call", {"name": "get_account_info",
                              "arguments": {}})["result"]["content"][0]["text"])
 
-    print("\n-- tools/call calculate_fimathe_channel --")
-    print(rpc("tools/call", {"name": "calculate_fimathe_channel",
+    print("\n-- tools/call calculate_fiborange_channel --")
+    print(rpc("tools/call", {"name": "calculate_fiborange_channel",
                              "arguments": {"lookback": 20}})["result"]["content"][0]["text"])
 
     print("\n-- tools/call send_order (BUY 1 WIN) --")

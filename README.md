@@ -1,6 +1,6 @@
-# 🤖 MCP-FIMATHE — Agente Inteligente de Trading FIMATHE para a B3
+# 🤖 MCP-FIBORANGE — Agente Inteligente de Trading FIBORANGE para a B3
 
-Sistema de **trading algorítmico e autônomo** que implementa a metodologia **FIMATHE (Fibonacci + Matemática)** no **Mini Índice (WIN)** da B3. O projeto é um "cérebro duplo": um **agente mecânico** (Python puro, sem dependências) executa regras objetivas de canal, gatilho e gestão de risco, enquanto uma **IA supervisora** (ex.: Cline/Claude) decide o macro e pode intervir em tempo real.
+Sistema de **trading algorítmico e autônomo** que implementa a metodologia **FIBORANGE (Fibonacci + Matemática)** no **Mini Índice (WIN)** da B3. O projeto é um "cérebro duplo": um **agente mecânico** (Python puro, sem dependências) executa regras objetivas de canal, gatilho e gestão de risco, enquanto uma **IA supervisora** (ex.: Cline/Claude) decide o macro e pode intervir em tempo real.
 
 > **Leia este README inteiro antes de mexer no código.** Ele documenta o que cada arquivo faz, a lógica exata de cada camada de decisão, os 3 perfis de risco e os resultados obtidos — para que qualquer pessoa (ou IA) consiga rodar, entender e evoluir o projeto.
 
@@ -42,7 +42,7 @@ Sistema de **trading algorítmico e autônomo** que implementa a metodologia **F
 └───────────────────────────────┬────────────────────────────────────┘
                                 │ config/ia_supervisor.json (único contrato)
 ┌───────────────────────────────▼────────────────────────────────────┐
-│  AGENTE AUTÔNOMO (agent_fimathe.py — 100% mecânico, sem emoção)    │
+│  AGENTE AUTÔNOMO (agent_fiborange.py — 100% mecânico, sem emoção)    │
 │                                                                    │
 │  7 CAMADAS DE DECISÃO (todas precisam passar):                     │
 │    1. SESSÃO      → toros horários da B3 permitem entrada?         │
@@ -66,7 +66,7 @@ Sistema de **trading algorítmico e autônomo** que implementa a metodologia **F
 3. O agente **nunca** decide macro (não lê notícia); a IA **nunca** executa ordem (não calcula canal). Cada um faz seu papel.
 ---
 
-## ⚙️ Configuração do agente (`AgentConfig` em `agent_fimathe.py`)
+## ⚙️ Configuração do agente (`AgentConfig` em `agent_fiborange.py`)
 
 Todos os parâmetros da estratégia estão centralizados no `@dataclass AgentConfig`. Entenda cada um:
 
@@ -120,7 +120,7 @@ Todos os parâmetros da estratégia estão centralizados no `@dataclass AgentCon
 
 ---
 
-## 🎭 Os 3 perfis de risco (`PERFIS` em `agent_fimathe.py`)
+## 🎭 Os 3 perfis de risco (`PERFIS` em `agent_fiborange.py`)
 
 O motor tem 3 perfis pré-configurados — escolha com `--perfil <nome>`. Eles alteram **apenas** alvos/trailing/proteção (risco e limites continuam R$ 50/R$ 100):
 
@@ -135,7 +135,7 @@ O motor tem 3 perfis pré-configurados — escolha com `--perfil <nome>`. Eles a
 | Protetor sai se recuar a | +0,1R | +0,1R | +0,15R |
 | Filosofia | sai cedo, garante lucro pequeno | **deixa o vencedor correr** | meio-termo |
 
-> **Recomendado: `assertivo`** — captura os grandes movimentos (MFE alto), que é onde a FIMATHE mais lucra.
+> **Recomendado: `assertivo`** — captura os grandes movimentos (MFE alto), que é onde a FIBORANGE mais lucra.
 
 ---
 
@@ -161,8 +161,8 @@ python scripts/baixar_dados_yahoo.py --range 60d
 
 ### Passo 1 — Clone e baixe os dados
 ```bash
-git clone https://github.com/maykonlong/MCP-FIMATHE.git
-cd MCP-FIMATHE
+git clone https://github.com/maykonlong/MCP-FIBORANGE.git
+cd MCP-FIBORANGE
 python scripts/baixar_dados_yahoo.py --range 60d   # gera data/WIN$N_M15.csv
 ```
 
@@ -183,12 +183,12 @@ python scripts/comparar_limites.py                            # cenários de ris
 ### Passo 4 — IA supervisora (demo)
 ```bash
 python scripts/ia_supervisor.py --demo      # mostra veto/pausa/limite em ação
-python scripts/agent_fimathe.py --noticias  # baixa manchetes macro ao vivo (RSS)
+python scripts/agent_fiborange.py --noticias  # baixa manchetes macro ao vivo (RSS)
 ```
 
 ### Passo 5 — Selftest do motor
 ```bash
-python scripts/agent_fimathe.py --selftest   # roda o engine sobre os dados carregados
+python scripts/agent_fiborange.py --selftest   # roda o engine sobre os dados carregados
 ```
 
 ---
@@ -196,7 +196,7 @@ python scripts/agent_fimathe.py --selftest   # roda o engine sobre os dados carr
 ## 📁 Estrutura do projeto (o que cada arquivo faz)
 
 ```
-MCP-FIMATHE/
+MCP-FIBORANGE/
 ├── README.md                              ← este documento
 ├── requirements.txt                       ← vazio por design (100% stdlib)
 ├── .gitignore                             ← ignora logs/ e data/*.csv
@@ -212,13 +212,13 @@ MCP-FIMATHE/
 │   ├── relatorio_<perfil>.txt             ← relatórios de backtest
 │   └── memos_ia.json                      ← decisões do agente (para a IA auditar)
 └── scripts/
-    ├── agent_fimathe.py                   ← ⭐ MOTOR: regras, perfis, backtest
-    ├── mock_fimathe_mcp.py                ← dados + simulação de conta (MCP mock)
+    ├── agent_fiborange.py                   ← ⭐ MOTOR: regras, perfis, backtest
+    ├── mock_fiborange_mcp.py                ← dados + simulação de conta (MCP mock)
     ├── ia_supervisor.py                   ← camada de IA (diretivas + memo)
     ├── baixar_dados_yahoo.py              ← download M15 do ^BVSP (Yahoo)
     ├── backtest_diario.py                 ← relatório dia a dia resumido
     ├── backtest_agent.py                  ← compara desempenho por janela horária
-    ├── backtest_fimathe.py                ← backtest básico da metodologia
+    ├── backtest_fiborange.py                ← backtest básico da metodologia
     ├── relatorio_acumulado.py             ← relatório completo + acumulado
     ├── comparar_custos.py                 ← sensibilidade a custos/taxas
     ├── comparar_limites.py                ← cenários de stop/meta
@@ -247,7 +247,7 @@ MCP-FIMATHE/
 ### Por que há mais dias "sem trade" do que trades?
 A estratégia é **seletiva por design**: dos ~60 dias úteis, a maioria é pulada por algum filtro
 (sessão errada, volatilidade fora da faixa, sem pullback, evento de notícia, limite diário já batido,
-ou veto da IA). **Não operar em dia ruim é parte da rentabilidade** — só entram setups FIMATHE limpos.
+ou veto da IA). **Não operar em dia ruim é parte da rentabilidade** — só entram setups FIBORANGE limpos.
 
 ### Sensibilidade a custos (perfil assertivo)
 | Taxa por round-trip | Total 60d | Líquido final |
@@ -313,16 +313,16 @@ limites de dia/semana (stop_diario/meta_diaria/stop_semanal)
 
 Se você é um modelo de IA recebendo este repositório, aqui está o resumo executivo:
 
-1. **Arquitetura:** `agent_fimathe.py` é o motor mecânico (regras → decisões → backtest). `ia_supervisor.py` é o "cérebro macro" que lê `config/ia_supervisor.json` e decide intervir. `mock_fimathe_mcp.py` fornece os dados (ou lê `data/WIN$N_M15.csv`) e o contrato MCP.
+1. **Arquitetura:** `agent_fiborange.py` é o motor mecânico (regras → decisões → backtest). `ia_supervisor.py` é o "cérebro macro" que lê `config/ia_supervisor.json` e decide intervir. `mock_fiborange_mcp.py` fornece os dados (ou lê `data/WIN$N_M15.csv`) e o contrato MCP.
 2. **Para rodar um backtest:** `python scripts/relatorio_acumulado.py --perfil assertivo` → leia `logs/relatorio_assertivo.txt`.
 3. **Para intervir como IA supervisora:** edite `config/ia_supervisor.json` (modo, veto de direção, limite de trades, fator de volume). O agente respeita na próxima execução.
-4. **Para adicionar um novo perfil:** copie `perfil_equilibrado()` em `agent_fimathe.py`, ajuste alvos/trailing e registre em `PERFIS`.
+4. **Para adicionar um novo perfil:** copie `perfil_equilibrado()` em `agent_fiborange.py`, ajuste alvos/trailing e registre em `PERFIS`.
 5. **Regra de ouro:** mantenha **100% stdlib** (sem pip). É uma feature: qualquer máquina com Python roda.
 6. **Não suba `data/` nem `logs/` ao GitHub** (estão no `.gitignore` — são regeneráveis).
 
 ### Como ler um relatório de backtest (`logs/relatorio_assertivo.txt`)
 ```
-RELATORIO COMPLETO — AGENTE FIMATHE (ASSERTIVO)
+RELATORIO COMPLETO — AGENTE FIBORANGE (ASSERTIVO)
 Periodo: 2026-09-01 10:00 -> 2026-11-27 11:30 (1654 candles M15)
 
 ### TABELA DIA A DIA (entrada -> saida) ###
@@ -348,7 +348,7 @@ Dia            Pts dia     R$ dia     Pts acum    R$ acum
 
 O projeto está preparado para evoluir do **backtest** para o **pregão real** usando o servidor **MCP nativo do MetaTrader 5**:
 
-- `mock_fimathe_mcp.py` — **simula** o servidor MCP (mesmo protocolo, sem precisar do MT5). É o que permite testar tudo offline.
+- `mock_fiborange_mcp.py` — **simula** o servidor MCP (mesmo protocolo, sem precisar do MT5). É o que permite testar tudo offline.
 - `validate_mt5_mcp.py` — valida a conexão com o **MT5 real** na porta 22346.
 - `config/cline_mcp_settings.example.json` — template para conectar o Cline ao MT5.
 - `docs/SETUP_MT5_MCP.md` — passo a passo completo.
@@ -372,7 +372,7 @@ O projeto está preparado para evoluir do **backtest** para o **pregão real** u
 
 | Fase | Descrição | Status |
 |---|---|---|
-| 1 | Motor FIMATHE + backtest dia a dia + perfis | ✅ concluído |
+| 1 | Motor FIBORANGE + backtest dia a dia + perfis | ✅ concluído |
 | 2 | IA supervisora com diretivas e memo (ciclo de feedback) | ✅ concluído |
 | 3 | Downloader de dados reais (Yahoo) + sensibilidade a custos | ✅ concluído |
 | 4 | Backtest definitivo com **WIN$N real** (CSV do MT5) | 🔜 próximo |
@@ -386,7 +386,7 @@ O projeto está preparado para evoluir do **backtest** para o **pregão real** u
 ## 🤝 Como contribuir
 
 1. **Mantenha 100% stdlib** — é uma decisão de arquitetura (roda em qualquer máquina).
-2. **Teste antes:** `python scripts/agent_fimathe.py --selftest` + `relatorio_acumulado.py`.
+2. **Teste antes:** `python scripts/agent_fiborange.py --selftest` + `relatorio_acumulado.py`.
 3. **Documente:** se adicionar parâmetro, explique no README (é o contrato de entendimento).
 4. Abra **issues** para bugs e **PRs** para melhorias.
 

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-agent_fimathe.py — Agente inteligente FIMATHE (stdlib puro, sem dependências).
+agent_fiborange.py — Agente inteligente FIBORANGE (stdlib puro, sem dependências).
 
 Camadas de decisão autônoma:
   1. SESSÃO (toros horários da B3)  — define quando o agente pode operar
@@ -12,8 +12,8 @@ Camadas de decisão autônoma:
   6. SAÍDA DE TEMPO                 — fecha posições no fim da sessão (intraday)
 
 Uso:
-  python agent_fimathe.py --selftest     # valida o engine sobre os dados carregados
-  python agent_fimathe.py --noticias     # busca notícias de mercado ao vivo (RSS)
+  python agent_fiborange.py --selftest     # valida o engine sobre os dados carregados
+  python agent_fiborange.py --noticias     # busca notícias de mercado ao vivo (RSS)
 """
 
 from __future__ import annotations
@@ -28,7 +28,7 @@ from pathlib import Path
 from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from mock_fimathe_mcp import TICK_VALUE, _load_or_generate  # noqa: E402
+from mock_fiborange_mcp import TICK_VALUE, _load_or_generate  # noqa: E402
 from ia_supervisor import autoriza, carregar_diretivas, limpar_memo, memo  # noqa: E402
 
 TIME_FMT = "%Y-%m-%d %H:%M"
@@ -525,7 +525,7 @@ def perfil(nome: str) -> AgentConfig:
 
 
 def _selftest() -> int:
-    print("=== AGENTE FIMATHE — selftest (sessões completas) ===")
+    print("=== AGENTE FIBORANGE — selftest (sessões completas) ===")
     trades, stats = run_agent_backtest(AgentConfig())
     print(f"Periodo: {stats['periodo']} ({stats['candles']} candles)")
     print(f"Entradas: {stats['entradas']} | WIN: {stats['wins']} | "

@@ -30,7 +30,7 @@ from typing import Any
 
 DEFAULT_URL = "http://127.0.0.1:22346/mcp"
 PROTOCOL_VERSION = "2025-03-26"
-CLIENT_INFO = {"name": "mcp-fimathe-validator", "version": "1.0.0"}
+CLIENT_INFO = {"name": "mcp-fiborange-validator", "version": "1.0.0"}
 
 # Accept exigido pelo spec MCP Streamable HTTP: o servidor pode responder
 # com application/json ou text/event-stream.

@@ -25,7 +25,7 @@ from dataclasses import replace
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from agent_fimathe import perfil, run_agent_backtest  # noqa: E402
+from agent_fiborange import perfil, run_agent_backtest  # noqa: E402
 
 CEN = [
     ("Otimista (9 pts)", 9.0),

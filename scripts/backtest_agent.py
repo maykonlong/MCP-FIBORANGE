@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-backtest_agent.py — Compara janelas horárias com o agente inteligente FIMATHE.
+backtest_agent.py — Compara janelas horárias com o agente inteligente FIBORANGE.
 
 Janelas avaliadas (o agente respeita os toros horários da B3):
   manha → 09:30-11:30 (janela 1)
@@ -18,7 +18,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from agent_fimathe import AgentConfig, buscar_noticias, run_agent_backtest  # noqa: E402
+from agent_fiborange import AgentConfig, buscar_noticias, run_agent_backtest  # noqa: E402
 
 JANELAS = [
     ("09:30-11:30 (manha)", 9, 12),
@@ -34,11 +34,11 @@ def main() -> int:
                 stream.reconfigure(encoding="utf-8", errors="replace")
             except Exception:
                 pass
-    ap = argparse.ArgumentParser(description="Comparacao de janelas — Agente FIMATHE")
+    ap = argparse.ArgumentParser(description="Comparacao de janelas — Agente FIBORANGE")
     ap.add_argument("--noticias", action="store_true", help="busca manchetes RSS ao vivo")
     args = ap.parse_args()
 
-    print("=== AGENTE FIMATHE — comparacao de janelas (dados reais ^BVSP) ===")
+    print("=== AGENTE FIBORANGE — comparacao de janelas (dados reais ^BVSP) ===")
     resultados = []
     for nome, h0, h1 in JANELAS:
         trades, stats = run_agent_backtest(AgentConfig(), h0, h1)

@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """
-backtest_fimathe.py — Backtest da estratégia FIMATHE sobre os candles do mock.
+backtest_fiborange.py — Backtest da estratégia FIBORANGE sobre os candles do mock.
 
-Regras reproduzidas (mesmas do mock_fimathe_mcp):
+Regras reproduzidas (mesmas do mock_fiborange_mcp):
   - Canal de Referência (CR): maior high / menor low dos últimos `lookback` candles.
   - Gatilho: candle que FECHA fora do CR (acima do topo → BUY; abaixo da base → SELL),
     apenas quando o horário do candle-gatilho estiver na janela de entrada (10h00–12h00).
@@ -16,8 +16,8 @@ Saída: quantidade de entradas, trades vencedores/perdedores/zero a zero (BE),
 pontos ganhos, pontos perdidos e resultado líquido (pontos e R$).
 
 Uso:
-  python backtest_fimathe.py            # janela padrão 10h–12h, lookback 20
-  python backtest_fimathe.py --inicio 9 --fim 12 --lookback 20
+  python backtest_fiborange.py            # janela padrão 10h–12h, lookback 20
+  python backtest_fiborange.py --inicio 9 --fim 12 --lookback 20
 """
 
 from __future__ import annotations
@@ -28,7 +28,7 @@ from datetime import datetime
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from mock_fimathe_mcp import TICK_VALUE, _load_or_generate  # noqa: E402
+from mock_fiborange_mcp import TICK_VALUE, _load_or_generate  # noqa: E402
 
 TIME_FMT = "%Y-%m-%d %H:%M"
 
@@ -151,7 +151,7 @@ def main() -> int:
             except Exception:
                 pass
 
-    ap = argparse.ArgumentParser(description="Backtest FIMATHE (janela 10h-12h)")
+    ap = argparse.ArgumentParser(description="Backtest FIBORANGE (janela 10h-12h)")
     ap.add_argument("--inicio", type=int, default=10)
     ap.add_argument("--fim", type=int, default=12)
     ap.add_argument("--lookback", type=int, default=20)
@@ -159,7 +159,7 @@ def main() -> int:
 
     trades, stats = run_backtest(args.lookback, args.inicio, args.fim)
 
-    print("=== BACKTEST FIMATHE (mock WIN$N, M15) ===")
+    print("=== BACKTEST FIBORANGE (mock WIN$N, M15) ===")
     print(f"Dados:        {stats['periodo']} ({stats['candles']} candles)")
     print(f"Janela entr.: {stats['janela']} | lookback: {stats['lookback']} candles\n")
     print(f"Entradas:     {stats['entradas']}")
@@ -180,7 +180,7 @@ def main() -> int:
                   f"{t['pontos']:>9.1f}{t['brl']:>9.2f}"
                   f"{'sim' if t['be'] else '-':>4}{t['resultado']:>6}")
     else:
-        print("Nenhum gatilho FIMATHE ocorreu na janela especificada.")
+        print("Nenhum gatilho FIBORANGE ocorreu na janela especificada.")
     return 0
 
 

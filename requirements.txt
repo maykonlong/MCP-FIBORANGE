@@ -1,10 +1,10 @@
 #
-# MCP-FIMATHE — Requisitos
+# MCP-FIBORANGE — Requisitos
 #
 # IMPORTANTE: todos os scripts usam APENAS a biblioteca padrão do Python
 # (csv, json, urllib, dataclasses, pathlib, etc.) — NENHUMA dependência
 # externa é necessária para rodar os backtests, o mock MCP, o downloader
-# de dados do Yahoo ou o agente FIMATHE.
+# de dados do Yahoo ou o agente FIBORANGE.
 #
 # Requisito mínimo: Python >= 3.11 (usamos `X | None`, `list[...]`,
 # `str | None` e outras sintaxes modernas).

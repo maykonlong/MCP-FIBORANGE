@@ -19,7 +19,7 @@ from datetime import datetime
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from agent_fimathe import perfil, run_agent_backtest  # noqa: E402
+from agent_fiborange import perfil, run_agent_backtest  # noqa: E402
 
 BASE = Path(__file__).resolve().parent.parent
 LOG_DIR = BASE / "logs"
@@ -44,7 +44,7 @@ def main() -> int:
         L.append(s)
 
     p("=" * 92)
-    p(f"RELATORIO COMPLETO — AGENTE FIMATHE ({args.perfil.upper()})")
+    p(f"RELATORIO COMPLETO — AGENTE FIBORANGE ({args.perfil.upper()})")
     p(f"Periodo: {stats['periodo']} ({stats['candles']} candles M15)")
     p(f"Perfil: alvo1={cfg.fib_alvo:.3f}R alvo2={cfg.fib_alvo2:.3f}R "
       f"trail_at={cfg.trail_at:.3f}R trail_dist={cfg.trail_dist:.3f}R "

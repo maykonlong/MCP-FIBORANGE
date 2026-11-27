@@ -32,7 +32,7 @@ Guia passo a passo para configurar o fluxo completo.
 Com o MT5 aberto e logado na conta demo:
 
 ```powershell
-cd "C:\Users\MaykonSilva\OneDrive - C&M SOFTWARE LICENCIAMENTO DE SISTEMAS LTDA\Área de Trabalho\Arquivos Gerais\Automações\MCP-FIMATHE"
+cd "C:\Users\MaykonSilva\OneDrive - C&M SOFTWARE LICENCIAMENTO DE SISTEMAS LTDA\Área de Trabalho\Arquivos Gerais\Automações\MCP-FIBORANGE"
 python scripts\validate_mt5_mcp.py
 ```
 
@@ -67,7 +67,7 @@ Peça ao agente, nesta ordem:
 
 ## 6. Próximos passos
 
-- **Fase 2:** gerar o EA MQL5 FIMATHE (CR, ZN, gatilho, BE nos 50%, parcial).
+- **Fase 2:** gerar o EA MQL5 FIBORANGE (CR, ZN, gatilho, BE nos 50%, parcial).
 - **Fase 3:** agente supervisor — rotina de pré-abertura (08h45) lendo calendário
   econômico via `marketdata`, e auditoria pós-fechamento (18h00).
 - **Fase 4:** backtest com dados contínuos (`WIN$N`, `WDO$N`) no Strategy Tester.
