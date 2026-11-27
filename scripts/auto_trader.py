@@ -1,0 +1,770 @@
+#!/usr/bin/env python3
+"""
+auto_trader.py - SISTEMA AUTONOMO FIBORANGE (vigilante de pregao)
+==================================================================
+
+Voce configura UMA VEZ (perfil, token da IA, fonte de dados, conta) e o
+sistema passa a OPERAR SOZINHO durante o horario da B3, com supervisao
+de uma IA (Anthropic/OpenAI) chamada via API real.
+
+Arquitetura "cerebro duplo" 100% autonoma:
+  IA SUPERVISORA (API real - Anthropic/OpenAI com seu token)
+    - recebe o contexto do mercado (canal, gatilho, PnL, direcao)
+    - responde com diretivas JSON (modo, veto, limite, volume)
+  VIGILANTE (auto_trader.py - loop a cada N segundos nas janelas da B3)
+    - atualiza candles M15 (Yahoo ao vivo ou CSV)
+    - detecta gatilho FIBORANGE (canal + score + tendencia)
+    - consulta a IA -> autoriza?
+    - executa no mock (demo) e gerencia posicao (stop/alvo/BE/fim de dia)
+
+Comandos:
+  python auto_trader.py --setup        # assistente de configuracao
+  python auto_trader.py --run          # inicia o vigilante de pregao
+  python auto_trader.py --status       # mostra estado atual
+  python auto_trader.py --stop         # para com seguranca
+  python auto_trader.py --selftest     # testa config/IA/dados sem operar
+"""
+
+from __future__ import annotations
+
+import json
+import sys
+import time
+from copy import deepcopy
+from datetime import datetime
+from pathlib import Path
+from typing import Any
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from mock_fiborange_mcp import (  # noqa: E402
+    TICK_VALUE,
+    _load_or_generate,
+    _t_close_position,
+    _t_get_account_info,
+    _t_get_positions,
+    _t_send_order,
+)
+from agent_fiborange import (  # noqa: E402
+    FECHO_SESSAO,
+    em_blackout,
+    hora_ok,
+    load_eventos,
+    perfil,
+    score_gatilho,
+)
+from ia_supervisor import (  # noqa: E402
+    DIRETIVAS_PADRAO,
+    carregar_diretivas,
+    limpar_memo,
+    memo,
+)
+
+BASE_DIR = Path(__file__).resolve().parent.parent
+CONFIG_JSON = BASE_DIR / "config" / "auto_trader.json"
+STATE_JSON = BASE_DIR / "logs" / "auto_trader_state.json"
+LOG_FILE = BASE_DIR / "logs" / "auto_trader.log"
+STOP_FLAG = BASE_DIR / "logs" / ".auto_trader_stop"
+
+CONFIG_PADRAO: dict[str, Any] = {
+    "perfil": "assertivo",
+    "modo_execucao": "mock",
+    "fonte_dados": "csv",
+    "csv_path": "data/WIN$N_M15.csv",
+    "symbol": "WIN$N",
+    "proxy_symbol": "^BVSP",
+    "ia": {
+        "provedor": "anthropic",
+        "modelo": "claude-sonnet-4-20250514",
+        "api_key": "",
+        "max_tokens": 300,
+        "temperatura": 0.2,
+    },
+    "loop": {
+        "check_segundos": 60,
+        "horario_inicio": "09:30",
+        "horario_fim": "16:30",
+        "dias_semana": [0, 1, 2, 3, 4],
+    },
+    "risco": {
+        "volume": 1,
+        "stop_diario_brl": 50.0,
+        "meta_diaria_brl": 100.0,
+    },
+}
+
+
+# ---------------------------------------------------------------------------
+# Persistencia (config + estado + log)
+# ---------------------------------------------------------------------------
+def _clonar(cfg: dict[str, Any]) -> dict[str, Any]:
+    """Copia profunda para nunca compartilhar referencias com CONFIG_PADRAO."""
+    return deepcopy(cfg)
+
+
+def carregar_config() -> dict[str, Any]:
+    if CONFIG_JSON.exists():
+        try:
+            base = json.loads(CONFIG_JSON.read_text(encoding="utf-8"))
+            merged = {**CONFIG_PADRAO, **base}
+            merged["ia"] = {**CONFIG_PADRAO["ia"], **base.get("ia", {})}
+            merged["loop"] = {**CONFIG_PADRAO["loop"], **base.get("loop", {})}
+            merged["risco"] = {**CONFIG_PADRAO["risco"], **base.get("risco", {})}
+            return merged
+        except Exception as exc:
+            print(f"[AVISO] config invalida ({exc}); usando padrao.")
+    return _clonar(CONFIG_PADRAO)
+
+
+def salvar_config(cfg: dict[str, Any]) -> None:
+    CONFIG_JSON.parent.mkdir(parents=True, exist_ok=True)
+    CONFIG_JSON.write_text(json.dumps(cfg, ensure_ascii=False, indent=2), encoding="utf-8")
+    print(f"[OK] Configuracao salva em: {CONFIG_JSON}")
+
+
+def carregar_estado() -> dict[str, Any]:
+    if STATE_JSON.exists():
+        try:
+            return json.loads(STATE_JSON.read_text(encoding="utf-8"))
+        except Exception:
+            pass
+    return {"posicao": None, "trades_hoje": 0, "pnl_hoje_pts": 0.0,
+            "ultimo_sinal": None, "ultimo_check": None, "iniciado_em": None}
+
+
+def salvar_estado(st: dict[str, Any]) -> None:
+    STATE_JSON.parent.mkdir(parents=True, exist_ok=True)
+    STATE_JSON.write_text(json.dumps(st, ensure_ascii=False, indent=2), encoding="utf-8")
+
+
+def log(msg: str) -> None:
+    ts = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    line = f"[{ts}] {msg}"
+    print(line)
+    try:
+        LOG_FILE.parent.mkdir(parents=True, exist_ok=True)
+        with open(LOG_FILE, "a", encoding="utf-8") as f:
+            f.write(line + "\n")
+    except Exception:
+        pass
+
+
+# ---------------------------------------------------------------------------
+# 1. ASSISTENTE DE CONFIGURACAO (--setup)
+# ---------------------------------------------------------------------------
+def _perguntar(texto: str, padrao: str) -> str:
+    try:
+        v = input(f"{texto} [{padrao}]: ").strip()
+        return v if v else padrao
+    except EOFError:
+        return padrao
+
+
+def configurar() -> int:
+    print("=" * 62)
+    print("  CONFIGURADOR - Sistema Autonomo FIBORANGE")
+    print("  (responda ou aperte Enter para usar o padrao)")
+    print("=" * 62)
+    cfg = _clonar(CONFIG_PADRAO)
+
+    print("\n--- PERFIL E EXECUCAO ---")
+    cfg["perfil"] = _perguntar(
+        "Perfil de risco (conservador, equilibrado, assertivo)", "assertivo")
+    if cfg["perfil"] not in ("conservador", "assertivo", "equilibrado"):
+        print(f"[ERRO] Perfil invalido '{cfg['perfil']}'.")
+        return 1
+
+    cfg["modo_execucao"] = _perguntar(
+        "Modo de execucao (mock=demo, mt5=strategy reais futuras)", "mock")
+    cfg["fonte_dados"] = _perguntar(
+        "Fonte de dados (csv, yahoo, sintetico)", "csv")
+    if cfg["fonte_dados"] == "yahoo":
+        cfg["proxy_symbol"] = _perguntar(
+            "Simbolo proxy Yahoo (ex.: ^BVSP)", "^BVSP")
+
+    print("\n--- IA SUPERVISORA (API real) ---")
+    cfg["ia"]["provedor"] = _perguntar(
+        "Provedor (anthropic, openai, nenhum)", "anthropic")
+    if cfg["ia"]["provedor"] not in ("anthropic", "openai", "nenhum"):
+        print(f"[ERRO] Provedor invalido '{cfg['ia']['provedor']}'.")
+        return 1
+    if cfg["ia"]["provedor"] == "nenhum":
+        cfg["ia"]["api_key"] = ""
+    else:
+        cfg["ia"]["modelo"] = _perguntar("Modelo", cfg["ia"]["modelo"])
+        cfg["ia"]["api_key"] = _perguntar(
+            f"TOKEN da {cfg['ia']['provedor'].capitalize()} "
+            "(deixe vazio se ainda nao tiver)", "")
+
+    print("\n--- RISCO ---")
+    try:
+        cfg["risco"]["volume"] = int(_perguntar("Volume (contratos)", "1"))
+    except ValueError:
+        cfg["risco"]["volume"] = 1
+    try:
+        cfg["risco"]["stop_diario_brl"] = float(
+            _perguntar("Stop diario (R$)", "50.0"))
+    except ValueError:
+        pass
+    try:
+        cfg["risco"]["meta_diaria_brl"] = float(
+            _perguntar("Meta diaria (R$)", "100.0"))
+    except ValueError:
+        pass
+
+    print("\n--- LOOP VIGILANTE ---")
+    try:
+        cfg["loop"]["check_segundos"] = max(
+            5, int(_perguntar("Verificar a cada (segundos)", "60")))
+    except ValueError:
+        pass
+    cfg["loop"]["horario_inicio"] = _perguntar(
+        "Horario de inicio (HH:MM)", "09:30")
+    cfg["loop"]["horario_fim"] = _perguntar(
+        "Horario de fim (HH:MM)", "16:30")
+
+    salvar_config(cfg)
+    print("\nATENCAO: config/auto_trader.json contem seu TOKEN e esta no .gitignore.")
+    print("NAO o commite no GitHub. O modelo versionado (sem token) e:")
+    print("  config/auto_trader.example.json")
+    print("\nPronto! Inicie com:  python auto_trader.py --run")
+    print("Teste antes:         python auto_trader.py --selftest")
+    return 0
+
+
+# ---------------------------------------------------------------------------
+# 2. CONSULTA A IA SUPERVISORA (API real - Anthropic/OpenAI via stdlib)
+# ---------------------------------------------------------------------------
+def _montar_prompt(contexto: dict[str, Any]) -> str:
+    return (
+        "Voce e a IA supervisora de um sistema de trading FIBORANGE no mini-indice "
+        "da B3 (WIN). O agente mecanico ja calculou canal, gatilho e gestao de risco. "
+        "Sua funcao e decidir o MACRO: autorizar, pausar, vetar direcao ou ajustar volume.\n\n"
+        "Contexto atual do mercado e do sistema:\n"
+        + json.dumps(contexto, ensure_ascii=False, indent=2)
+        + "\n\nResponda APENAS com um JSON valido no formato exato:\n"
+        '{"modo": "ativo|pausado|conservador", '
+        '"vetar_direcao": ["BUY" ou "SELL" ou []], '
+        '"max_trades_dia": <int>, '
+        '"fator_volume": <float 0.1-2.0>, '
+        '"observacoes": "<justificativa curta>"}\n'
+        "Regras: se houver evento de alto impacto, noticia macro relevante ou "
+        "volatilidade anormal, use pausado ou conservador. Nunca recomende "
+        "aumento de risco em dia de noticia."
+    )
+
+
+def _extrair_json(texto: str) -> dict[str, Any] | None:
+    """Extrai o primeiro bloco {...} da resposta da IA."""
+    ini, fim = texto.find("{"), texto.rfind("}")
+    if ini == -1 or fim == -1:
+        return None
+    try:
+        obj = json.loads(texto[ini:fim + 1])
+        return obj if isinstance(obj, dict) else None
+    except Exception:
+        return None
+
+
+def consultar_ia(cfg: dict[str, Any], contexto: dict[str, Any]) -> dict[str, Any]:
+    """Chama a API da IA com o contexto e devolve as diretivas (ia_supervisor).
+
+    Sem IA/API key configurada, usa o config/ia_supervisor.json manual. O
+    resultado final tambem e gravado em config/ia_supervisor.json para que o
+    motor/backtest leia (mesmo contrato IA->Agente).
+    """
+    ia = cfg.get("ia", {})
+    provedor = (ia.get("provedor") or "nenhum").strip().lower()
+    api_key = (ia.get("api_key") or "").strip()
+    direcao: dict[str, Any] = {}
+    if provedor == "nenhum" or not api_key:
+        direcao = carregar_diretivas()
+    else:
+        import urllib.request
+
+        prompt = _montar_prompt(contexto)
+        direcao = dict(DIRETIVAS_PADRAO)
+        try:
+            if provedor == "anthropic":
+                body = {
+                    "model": ia.get("modelo"),
+                    "max_tokens": int(ia.get("max_tokens", 300)),
+                    "temperature": float(ia.get("temperatura", 0.2)),
+                    "system": "Voce e um gestor de risco de trading algoritmico.",
+                    "messages": [{"role": "user", "content": prompt}],
+                }
+                req = urllib.request.Request(
+                    "https://api.anthropic.com/v1/messages",
+                    data=json.dumps(body).encode("utf-8"),
+                    headers={
+                        "x-api-key": api_key,
+                        "anthropic-version": "2023-06-01",
+                        "content-type": "application/json",
+                    },
+                )
+                with urllib.request.urlopen(req, timeout=60) as r:
+                    resp = json.loads(r.read().decode("utf-8"))
+                texto = resp["content"][0]["text"]
+
+            elif provedor == "openai":
+                body = {
+                    "model": ia.get("modelo"),
+                    "max_tokens": int(ia.get("max_tokens", 300)),
+                    "temperature": float(ia.get("temperatura", 0.2)),
+                    "messages": [{"role": "user", "content": prompt}],
+                }
+                req = urllib.request.Request(
+                    "https://api.openai.com/v1/chat/completions",
+                    data=json.dumps(body).encode("utf-8"),
+                    headers={
+                        "Authorization": f"Bearer {api_key}",
+                        "content-type": "application/json",
+                    },
+                )
+                with urllib.request.urlopen(req, timeout=60) as r:
+                    resp = json.loads(r.read().decode("utf-8"))
+                texto = resp["choices"][0]["message"]["content"]
+            else:
+                return carregar_diretivas()
+
+            obj = _extrair_json(texto)
+            if obj:
+                direcao = {**DIRETIVAS_PADRAO, **obj}
+                log("[IA] Diretivas recebidas: "
+                    + json.dumps(direcao, ensure_ascii=False))
+            else:
+                log(f"[IA] Resposta sem JSON valido: {texto[:200]}")
+        except Exception as exc:
+            log(f"[IA] ERRO ao consultar {provedor}: {exc} (usando diretivas manuais)")
+            direcao = carregar_diretivas()
+
+    # grava o resultado no mesmo arquivo que o motor/backtest le (contrato IA->Agente)
+    try:
+        dir_path = BASE_DIR / "config" / "ia_supervisor.json"
+        dir_path.parent.mkdir(parents=True, exist_ok=True)
+        dir_path.write_text(json.dumps(direcao, ensure_ascii=False, indent=2),
+                            encoding="utf-8")
+    except Exception:
+        pass
+    return direcao
+
+
+# ---------------------------------------------------------------------------
+# 3. FONTE DE DADOS (atualiza candles M15)
+# ---------------------------------------------------------------------------
+def atualizar_dados(cfg: dict[str, Any]) -> list[Any]:
+    """Retorna os candles mais recentes (CSV, Yahoo ao vivo ou sintetico)."""
+    fonte = cfg.get("fonte_dados", "csv")
+
+    if fonte == "yahoo":
+        try:
+            from baixar_dados_yahoo import baixar  # noqa: F401
+            import csv as _csv
+
+            symbol = cfg.get("proxy_symbol", "^BVSP")
+            candles = baixar(symbol, "15m", "5d")
+            if candles:
+                csv_path = BASE_DIR / str(
+                    cfg.get("csv_path", "data/WIN$N_M15.csv"))
+                csv_path.parent.mkdir(parents=True, exist_ok=True)
+                with open(csv_path, "w", newline="", encoding="utf-8") as f:
+                    w = _csv.DictWriter(
+                        f, fieldnames=["time", "open", "high", "low", "close", "volume"])
+                    w.writeheader()
+                    w.writerows(candles)
+                log(f"[DADOS] Baixados {len(candles)} candles de {symbol} "
+                    f"(ultimo: {candles[-1]['time']})")
+        except Exception as exc:
+            log(f"[DADOS] Yahoo indisponivel ({exc}); usando CSV/sintetico.")
+
+    try:
+        return _load_or_generate()
+    except Exception as exc:
+        log(f"[DADOS] ERRO ao carregar dados: {exc}")
+        return []
+
+
+# ---------------------------------------------------------------------------
+# 4. DETECCAO DE SINAL (mesmas camadas do motor FIBORANGE)
+# ---------------------------------------------------------------------------
+def detectar_sinal(cfg: dict[str, Any], candles: list[Any]) -> dict[str, Any] | None:
+    """Verifica o ultimo candle fechado: sessao, volatilidade, blackout, score,
+    tendencia. Se tudo passar, retorna o sinal (lado, preco, canal, score)."""
+    cfg_agent = perfil(cfg.get("perfil", "assertivo"))
+    n = len(candles)
+    if n < cfg_agent.lookback + 2:
+        return None
+
+    c = candles[-1]  # candle mais recente (fechado)
+    from datetime import datetime as _dt
+
+    try:
+        t = _dt.strptime(c.time, "%Y-%m-%d %H:%M")
+    except Exception:
+        return None
+
+    # 1) sessao B3
+    ok, desc = hora_ok(t.strftime("%H:%M"))
+    if not ok:
+        return {"skip": "sessao", "desc": desc}
+
+    # 2) canal (janela anterior ao candle atual)
+    window = candles[-cfg_agent.lookback - 1:-1]
+    high = max(x.high for x in window)
+    low = min(x.low for x in window)
+    size = high - low
+    if size < cfg_agent.atr_min or size > cfg_agent.atr_max:
+        return {"skip": "volatilidade",
+                "desc": f"canal {size:.0f} pts fora de [{cfg_agent.atr_min}, {cfg_agent.atr_max}]"}
+
+    # 3) blackout de eventos
+    if cfg_agent.blackout_horas > 0:
+        ev = em_blackout(t, load_eventos(), cfg_agent.blackout_horas)
+        if ev:
+            return {"skip": "blackout", "desc": ev}
+
+    # 4) rompimento + score
+    side = "BUY" if c.close > high else "SELL" if c.close < low else None
+    if side is None:
+        return {"skip": "score", "desc": "sem rompimento do canal"}
+    sc = score_gatilho(c, size)
+    if sc < cfg_agent.min_score:
+        return {"skip": "score", "desc": f"score {sc:.2f} < {cfg_agent.min_score}"}
+
+    # 5) tendencia do dia (filtro)
+    if cfg_agent.filtro_tendencia:
+        media = sum(x.close for x in window) / len(window)
+        if side == "BUY" and c.close <= media:
+            return {"skip": "tendencia", "desc": "rompimento contra a tendencia"}
+        if side == "SELL" and c.close >= media:
+            return {"skip": "tendencia", "desc": "rompimento contra a tendencia"}
+
+    # R = risco do trade (capado pelo orcamento diario)
+    vol = max(1, int(cfg.get("risco", {}).get("volume", 1)))
+    R = min(cfg_agent.stop_pct * size, cfg_agent.stop_diario / vol)
+    stop = c.close - R if side == "BUY" else c.close + R
+    t1 = c.close + cfg_agent.fib_alvo * R if side == "BUY" else c.close - cfg_agent.fib_alvo * R
+    return {
+        "gatilho": c.time,
+        "lado": side,
+        "preco": c.close,
+        "canal": round(size, 1),
+        "score": round(sc, 3),
+        "R": round(R, 1),
+        "stop": round(stop, 1),
+        "alvo1": round(t1, 1),
+        "perfil": cfg.get("perfil"),
+    }
+
+
+# ---------------------------------------------------------------------------
+# 5. EXECUCAO (mock/demo) + GESTAO DE POSICAO
+# ---------------------------------------------------------------------------
+def abrir_posicao(cfg: dict[str, Any], sinal: dict[str, Any],
+                  diretivas: dict[str, Any]) -> bool:
+    vol = max(1, int(cfg.get("risco", {}).get("volume", 1)))
+    try:
+        vol = max(1, int(vol * float(diretivas.get("fator_volume", 1.0))))
+    except Exception:
+        pass
+    resp = _t_send_order({
+        "side": sinal["lado"],
+        "volume": vol,
+        "sl": sinal["stop"],
+        "tp": sinal["alvo1"],
+    })
+    if isinstance(resp, dict) and resp.get("retcode") == 10009:
+        log(f"[EXEC] {resp['side']} {resp['volume']}x WIN$N @ {resp['filled_price']} "
+            f"(sl {resp['sl']}, tp {resp['tp']}, ticket {resp['ticket']})")
+        memo("entrada", {
+            "gatilho": sinal["gatilho"], "lado": sinal["lado"],
+            "preco": resp["filled_price"], "score": sinal.get("score"),
+            "canal": sinal.get("canal"), "stop": resp.get("sl"),
+            "tp": resp.get("tp"), "fonte": "auto_trader",
+        }, diretivas)
+        return True
+    log(f"[EXEC] Falha ao abrir posicao: {resp}")
+    return False
+
+
+def gerenciar_posicao(cfg: dict[str, Any], candles: list[Any],
+                      diretivas: dict[str, Any],
+                      estado: dict[str, Any]) -> None:
+    """Verifica posicoes abertas no mock: stop/alvo/fim de dia."""
+    positions = _t_get_positions({})
+    if not positions:
+        return
+
+    from datetime import datetime as _dt
+    ultimo = candles[-1]
+    try:
+        hhmm = _dt.strptime(ultimo.time, "%Y-%m-%d %H:%M").strftime("%H:%M")
+    except Exception:
+        hhmm = "99:99"
+
+    for p in list(positions):
+        lado = p.get("side")
+        entry = float(p.get("entry", 0))
+        sl = p.get("sl")
+        tp = p.get("tp")
+        fechar = None
+        motivo = None
+
+        # fim de dia / fecho de sessao (sai ate 17:00)
+        if hhmm >= FECHO_SESSAO:
+            fechar, motivo = ultimo.close, "fim_de_dia"
+
+        if fechar is None and sl is not None:
+            if lado == "BUY" and ultimo.low <= float(sl):
+                fechar, motivo = float(sl), "stop"
+            if lado == "SELL" and ultimo.high >= float(sl):
+                fechar, motivo = float(sl), "stop"
+        if fechar is None and tp is not None:
+            if lado == "BUY" and ultimo.high >= float(tp):
+                fechar, motivo = float(tp), "alvo"
+            if lado == "SELL" and ultimo.low <= float(tp):
+                fechar, motivo = float(tp), "alvo"
+
+        if fechar is not None:
+            resp = _t_close_position({"ticket": p.get("ticket")})
+            if isinstance(resp, dict) and resp.get("closed_price") is not None:
+                pts = float(resp.get("pl_points", 0))
+                brl = float(resp.get("pl_brl", 0))
+                estado["pnl_hoje_pts"] = estado.get("pnl_hoje_pts", 0.0) + pts
+                estado["trades_hoje"] = estado.get("trades_hoje", 0) + 1
+                log(f"[FECHO] ticket {p.get('ticket')} {motivo} | "
+                    f"{pts:+.1f} pts (R$ {brl:+.2f}) | saldo R$ {resp.get('balance')}")
+                memo("saida", {"ticket": p.get("ticket"), "motivo": motivo,
+                               "pts": pts, "brl": brl}, diretivas)
+            else:
+                log(f"[FECHO] erro ao fechar {p.get('ticket')}: {resp}")
+
+
+# ---------------------------------------------------------------------------
+# 6. VIGILANTE DE PREGAO (--run): loop de supervisionamento
+# ---------------------------------------------------------------------------
+def _respeitar_diretivas(dirs: dict[str, Any], sinal: dict[str, Any],
+                         estado: dict[str, Any]) -> bool:
+    """Filtra a entrada seguindo as diretivas da IA (modo/veto/limite de trades)."""
+    if dirs.get("modo") == "pausado":
+        log("[IA] Modo pausado. Sem entrada neste ciclo.")
+        return False
+    lado = sinal.get("lado")
+    if lado in dirs.get("vetar_direcao", []):
+        log(f"[IA] Direcao {lado} vetada pela IA. Sem entrada.")
+        return False
+    max_trades = int(dirs.get("max_trades_dia", 99))
+    if estado.get("trades_hoje", 0) >= max_trades:
+        log(f"[IA] Limite de {max_trades} trade(s)/dia atingido. Sem entrada.")
+        return False
+    return True
+
+
+def _ciclo(cfg: dict[str, Any], estado: dict[str, Any]) -> None:
+    """Executa um ciclo completo de vigilancia: dados, sinal, IA, execucao."""
+    candles = atualizar_dados(cfg)
+    if not candles:
+        log("[VIGILANTE] Sem dados para analisar.")
+        return
+    diretivas = carregar_diretivas()
+
+    # 1) gerencia posicao ja aberta (mesmo sem sinal novo)
+    gerenciar_posicao(cfg, candles, diretivas, estado)
+
+    # 2) circuit breakers diarios (meta/stop)
+    pnl_brl = estado.get("pnl_hoje_pts", 0.0) * TICK_VALUE
+    risco = cfg.get("risco", {})
+    if pnl_brl >= float(risco.get("meta_diaria_brl", 100.0)):
+        log("[VIGILANTE] Meta diaria atingida. Sem novas entradas.")
+        return
+    if pnl_brl <= -float(risco.get("stop_diario_brl", 50.0)):
+        log("[VIGILANTE] Stop diario atingido. Sem novas entradas.")
+        return
+
+    # 3) detecta sinal no ultimo candle fechado
+    sinal = detectar_sinal(cfg, candles)
+    if sinal is None:
+        return
+    if "skip" in sinal:
+        estado["ultimo_sinal"] = {"ts": datetime.now().strftime("%H:%M"),
+                                  "skip": sinal.get("skip"),
+                                  "desc": sinal.get("desc")}
+        log(f"[VIGILANTE] Filtro '{sinal.get('skip')}': {sinal.get('desc')}")
+        return
+    estado["ultimo_sinal"] = sinal
+
+    # 4) se ja existe posicao, aguarda o fechamento (position sizing = 1)
+    if _t_get_positions({}):
+        log("[VIGILANTE] Ja existe posicao aberta. Aguardando fechamento.")
+        return
+
+    # 5) consulta IA e respeita as diretivas
+    contexto = {
+        "perfil": cfg.get("perfil"), "fonte_dados": cfg.get("fonte_dados"),
+        "sinal": sinal, "pnl_hoje_pts": estado.get("pnl_hoje_pts", 0.0),
+        "trades_hoje": estado.get("trades_hoje", 0),
+    }
+    dirs = consultar_ia(cfg, contexto)
+    if not _respeitar_diretivas(dirs, sinal, estado):
+        return
+
+    # 6) abre a posicao no mock
+    if abrir_posicao(cfg, sinal, dirs):
+        log(f"[VIGILANTE] Posicao aberta: {sinal['lado']} @ {sinal['preco']} | "
+            f"score {sinal.get('score')} | R {sinal.get('R')} pts")
+
+
+def run_vigilante() -> int:
+    """Loop vigilante: opera sozinho dentro da janela e dias configurados."""
+    cfg = carregar_config()
+    if STOP_FLAG.exists():
+        try:
+            STOP_FLAG.unlink()
+        except Exception:
+            pass
+
+    estado = carregar_estado()
+    if not estado.get("iniciado_em"):
+        estado["iniciado_em"] = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+
+    loop = cfg.get("loop", {})
+    dias = loop.get("dias_semana", [0, 1, 2, 3, 4])
+    ini = loop.get("horario_inicio", "09:30")
+    fim = loop.get("horario_fim", "16:30")
+    seg = max(1, int(loop.get("check_segundos", 60)))
+
+    log("[VIGILANTE] Iniciado. Pressione Ctrl+C para encerrar com seguranca.")
+    log(f"[VIGILANTE] Janela {ini}-{fim} | dias {dias} | check {seg}s | "
+        f"perfil {cfg.get('perfil')} | fonte {cfg.get('fonte_dados')}")
+
+    while not STOP_FLAG.exists():
+        try:
+            agora = datetime.now()
+            if agora.weekday() not in dias:
+                log(f"[VIGILANTE] Fora dos dias de operacao "
+                    f"(weekday {agora.weekday()}). Aguardando 60s.")
+                time.sleep(60)
+                continue
+            hhmm = agora.strftime("%H:%M")
+            if not (ini <= hhmm <= fim):
+                log(f"[VIGILANTE] Fora da janela {ini}-{fim} (agora {hhmm}). "
+                    f"Aguardando 60s.")
+                time.sleep(60)
+                continue
+
+            _ciclo(cfg, estado)
+            estado["ultimo_check"] = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+            salvar_estado(estado)
+        except KeyboardInterrupt:
+            log("[VIGILANTE] Interrompido pelo usuario (Ctrl+C). "
+                "Encerrando com seguranca.")
+            break
+        except Exception as exc:
+            log(f"[VIGILANTE] ERRO no ciclo: {exc}")
+        time.sleep(seg)
+
+    log("[VIGILANTE] Encerrado.")
+    return 0
+
+
+# ---------------------------------------------------------------------------
+# 7. STATUS (--status) / 8. STOP (--stop) / 9. SELFTEST (--selftest)
+# ---------------------------------------------------------------------------
+def status() -> int:
+    print("=== STATUS - Sistema Autonomo FIBORANGE ===")
+    cfg = carregar_config()
+    print("Perfil:", cfg.get("perfil"))
+    print("Modo execucao:", cfg.get("modo_execucao"),
+          "| Fonte dados:", cfg.get("fonte_dados"))
+    ia = cfg.get("ia", {})
+    print("IA:", ia.get("provedor"), ia.get("modelo"),
+          "| token:", "CONFIGURADO" if (ia.get("api_key") or "").strip() else "NAO configurado")
+    loop = cfg.get("loop", {})
+    print("Janela:", loop.get("horario_inicio"), "-", loop.get("horario_fim"),
+          "| check:", loop.get("check_segundos"), "s | dias:", loop.get("dias_semana"))
+    r = cfg.get("risco", {})
+    print("Risco: vol", r.get("volume"), "| stop diario R$", r.get("stop_diario_brl"),
+          "| meta R$", r.get("meta_diaria_brl"))
+
+    est = carregar_estado()
+    pnl_pts = est.get("pnl_hoje_pts", 0.0)
+    print("\nEstado:")
+    print("  iniciado_em:", est.get("iniciado_em"))
+    print("  ultimo_check:", est.get("ultimo_check"))
+    print(f"  PnL hoje: {pnl_pts:+.1f} pts (R$ {pnl_pts * TICK_VALUE:+.2f})")
+    print("  trades hoje:", est.get("trades_hoje"))
+    print("  ultimo_sinal:", est.get("ultimo_sinal"))
+    print("\nDiretivas IA atuais:", carregar_diretivas())
+    pos = _t_get_positions({})
+    print("\nPosicoes abertas:", len(pos))
+    for p in pos:
+        print("  ", p)
+    print("\nConta mock:", _t_get_account_info({}))
+    return 0
+
+
+def para() -> int:
+    STOP_FLAG.parent.mkdir(parents=True, exist_ok=True)
+    STOP_FLAG.write_text(datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+                         encoding="utf-8")
+    print("[OK] Flag de parada criada em", STOP_FLAG,
+          "- o vigilante para no proximo ciclo.")
+    return 0
+
+
+def selftest() -> int:
+    print("=== SELFTEST - Sistema Autonomo FIBORANGE ===")
+    cfg = carregar_config()
+    print("[1] Config carregada. Perfil:", cfg.get("perfil"))
+
+    try:
+        import mock_fiborange_mcp, agent_fiborange, ia_supervisor  # noqa: F401
+        print("[2] Import de modulos (mock, agent, ia_supervisor) OK.")
+    except Exception as exc:
+        print("[2] ERRO ao importar modulos:", exc)
+        return 1
+
+    candles = _load_or_generate()
+    print(f"[3] Dados carregados: {len(candles)} candles "
+          f"(ultimo: {candles[-1].time})")
+
+    sinal = detectar_sinal(cfg, candles)
+    print("[4] detectar_sinal ->", sinal)
+
+    api = (cfg.get("ia", {}).get("api_key") or "").strip()
+    if api:
+        print("[5] API key presente. Fazendo 1 chamada de teste a IA...")
+        resposta = consultar_ia(cfg, {"selftest": True, "sinal": sinal})
+        print("    Diretivas da IA:", resposta)
+    else:
+        print("[5] Sem API key (provavel '---nenhum' ou '').")
+        print("    Pulando chamada a IA (ok). Use --setup para configurar o token.")
+
+    print("\n[OK] Selftest concluido.")
+    return 0
+
+
+def main() -> int:
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            try:
+                stream.reconfigure(encoding="utf-8", errors="replace")
+            except Exception:
+                pass
+    args = sys.argv[1:]
+    if "--setup" in args:
+        return configurar()
+    if "--run" in args:
+        return run_vigilante()
+    if "--status" in args:
+        return status()
+    if "--stop" in args:
+        return para()
+    if "--selftest" in args:
+        return selftest()
+    print(__doc__)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

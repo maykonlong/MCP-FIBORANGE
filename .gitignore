@@ -5,8 +5,11 @@ __pycache__/
 .venv/
 venv/
 
-# Logs gerados pelo agente (memos da IA, relatórios)
+# Logs gerados pelo agente (memos da IA, relatórios, estado do vigilante)
 logs/
+
+# Config do vigilante autônomo contém o TOKEN da IA — NUNCA commitar
+config/auto_trader.json
 
 # Dados brutos baixados (evita subir CSVs grandes/parciais)
 data/*.csv

@@ -193,6 +193,45 @@ python scripts/agent_fiborange.py --selftest   # roda o engine sobre os dados ca
 
 ---
 
+## 🤖 Modo Autônomo (`auto_trader.py`) — o vigilante de pregão
+
+Além do **Modo MCP** (um cliente/Cline conecta direto no `mock_fiborange_mcp.py`
+via stdio), o projeto tem um **Modo Sistema**: o `auto_trader.py` roda sozinho
+durante o horário da B3, atualiza dados, detecta o gatilho FIBORANGE, consulta
+uma IA real (Anthropic/OpenAI) via API e executa em conta demo (mock).
+
+```bash
+cd scripts
+python auto_trader.py --setup        # configura 1 vez (perfil, token, dados, risco)
+python auto_trader.py --run          # inicia o vigilante (Ctrl+C ou --stop para parar)
+python auto_trader.py --status       # mostra estado, PnL, posições e saldo
+python auto_trader.py --stop         # para com segurança (próximo ciclo)
+python auto_trader.py --selftest     # valida config/IA/dados sem operar
+```
+
+- **Token para a IA:** Claude → https://console.anthropic.com · GPT → https://platform.openai.com
+- O token fica em `config/auto_trader.json` (**gitignored — não commitar**).
+- Guia completo: [`docs/SISTEMA_AUTONOMO.md`](docs/SISTEMA_AUTONOMO.md).
+
+### Loop vigilante (resumo)
+```
+a cada check_segundos (na janela 09:30–16:30, seg–sex):
+  atualiza dados → gerencia posição → circuit breakers (meta/stop)
+  → detecta sinal (canal+score+tendência+blackout) → consulta IA → abre ordem no mock
+```
+Estado em `logs/auto_trader_state.json` · log em `logs/auto_trader.log` · memos em `logs/memos_ia.json`.
+
+### Diferença entre os dois modos
+
+| | **Modo MCP** | **Modo Sistema (autônomo)** |
+|---|---|---|
+| Quem opera | Cliente/Cline via `mock_fiborange_mcp.py` (stdio, JSON-RPC) | `auto_trader.py --run` roda sozinho |
+| Config | `config/cline_mcp_settings.example.json` | `config/auto_trader.json` (`--setup`) |
+| IA | Cline/agente decide o macro interativo | `auto_trader.py` chama a IA via API real automaticamente |
+| Uso | Você (ou outro agente) conduz | Você configura e deixa operando o pregão |
+
+---
+
 ## 📁 Estrutura do projeto (o que cada arquivo faz)
 
 ```
@@ -203,9 +242,11 @@ MCP-FIBORANGE/
 ├── config/
 │   ├── cline_mcp_settings.example.json    ← template de conexão MCP para o Cline
 │   ├── eventos_alto_impacto.json          ← calendário de eventos (EDITE com os reais!)
-│   └── ia_supervisor.json                 ← diretivas da IA (contrato IA→Agente)
+│   ├── ia_supervisor.json                 ← diretivas da IA (contrato IA→Agente)
+│   └── auto_trader.example.json           ← template do vigilante (SEM token)
 ├── docs/
-│   └── SETUP_MT5_MCP.md                   ← passo a passo de conexão MT5 real
+│   ├── SETUP_MT5_MCP.md                   ← passo a passo de conexão MT5 real
+│   └── SISTEMA_AUTONOMO.md                ← guia completo do modo Vigilante
 ├── data/                                  ← (gitignored) CSVs de mercado
 │   └── WIN$N_M15.csv                      ← candles M15 (gerado pelo downloader)
 ├── logs/                                  ← (gitignored) relatórios e memos
@@ -213,6 +254,7 @@ MCP-FIBORANGE/
 │   └── memos_ia.json                      ← decisões do agente (para a IA auditar)
 └── scripts/
     ├── agent_fiborange.py                   ← ⭐ MOTOR: regras, perfis, backtest
+    ├── auto_trader.py                    ← 🤖 VIGILANTE autônomo (loop + IA via API)
     ├── mock_fiborange_mcp.py                ← dados + simulação de conta (MCP mock)
     ├── ia_supervisor.py                   ← camada de IA (diretivas + memo)
     ├── baixar_dados_yahoo.py              ← download M15 do ^BVSP (Yahoo)
@@ -378,7 +420,7 @@ O projeto está preparado para evoluir do **backtest** para o **pregão real** u
 | 4 | Backtest definitivo com **WIN$N real** (CSV do MT5) | 🔜 próximo |
 | 5 | Conexão MCP com MT5 real + execução demo | 🔜 |
 | 6 | EA MQL5 espelhando as regras no Strategy Tester | 🔜 |
-| 7 | Vigilante de pregão (loop 24/7 durante o horário B3) | 🔜 |
+| 7 | Vigilante de pregão (loop nas janelas da B3) — `auto_trader.py` | ✅ concluído |
 | 8 | CI/CD rodando os backtests a cada push | 🔜 |
 
 ---
@@ -394,5 +436,6 @@ O projeto está preparado para evoluir do **backtest** para o **pregão real** u
 
 ## 📜 Changelog
 
+- **v3 (27/11/2026):** Modo Sistema autônomo — `auto_trader.py` (vigilante de pregão que consulta a IA via API Anthropic/OpenAI e opera no mock) + documentação `docs/SISTEMA_AUTONOMO.md` + template `config/auto_trader.example.json`.
 - **v2 (26–27/11/2026):** BE antecipado intrabar (evita whipsaw) + filtro de reversão (protege lucro). Resultado passou de 38 trades (30W/8L, +R$ 1.928,61) para **37 trades (37W/0L, +R$ 2.088,52)** na janela 60d — **zero drawdown**.
 - **v1 (25/11/2026):** motor completo com 7 camadas de decisão, 3 perfis de risco, IA supervisora com diretivas, relatórios dia a dia + acumulado, comparador de custos e limites.

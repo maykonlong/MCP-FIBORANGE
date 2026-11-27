@@ -1,0 +1,27 @@
+{
+  "_nota": "Template versionado do auto_trader (SEM TOKEN). Copie para config/auto_trader.json (gitignored) e preencha com python scripts/auto_trader.py --setup. Nunca suba config/auto_trader.json com seu token.",
+  "perfil": "assertivo",
+  "modo_execucao": "mock",
+  "fonte_dados": "csv",
+  "csv_path": "data/WIN$N_M15.csv",
+  "symbol": "WIN$N",
+  "proxy_symbol": "^BVSP",
+  "ia": {
+    "provedor": "anthropic",
+    "modelo": "claude-sonnet-4-20250514",
+    "api_key": "",
+    "max_tokens": 300,
+    "temperatura": 0.2
+  },
+  "loop": {
+    "check_segundos": 60,
+    "horario_inicio": "09:30",
+    "horario_fim": "16:30",
+    "dias_semana": [0, 1, 2, 3, 4]
+  },
+  "risco": {
+    "volume": 1,
+    "stop_diario_brl": 50.0,
+    "meta_diaria_brl": 100.0
+  }
+}
