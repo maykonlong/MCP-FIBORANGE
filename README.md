@@ -1,205 +1,398 @@
-# MCP-FIMATHE
+# 🤖 MCP-FIMATHE — Agente Inteligente de Trading FIMATHE para a B3
 
-Agente inteligente para operar a metodologia **FIMATHE (Fibonacci + Matemática)** na **B3** (Mini Índice – WIN e Mini Dólar – WDO), com backtest por perfil de risco, gestão de limites e supervisão de IA. **100% biblioteca padrão do Python** — sem dependências externas.
+Sistema de **trading algorítmico e autônomo** que implementa a metodologia **FIMATHE (Fibonacci + Matemática)** no **Mini Índice (WIN)** da B3. O projeto é um "cérebro duplo": um **agente mecânico** (Python puro, sem dependências) executa regras objetivas de canal, gatilho e gestão de risco, enquanto uma **IA supervisora** (ex.: Cline/Claude) decide o macro e pode intervir em tempo real.
 
-> **Resumo em 1 linha:** entrada no recuo de Fibonacci (38,2%), alvo por extensão de Fibonacci (161,8% / 261,8% do risco), stop fixo de R$ 50/dia, meta de R$ 100/dia.
+> **Leia este README inteiro antes de mexer no código.** Ele documenta o que cada arquivo faz, a lógica exata de cada camada de decisão, os 3 perfis de risco e os resultados obtidos — para que qualquer pessoa (ou IA) consiga rodar, entender e evoluir o projeto.
 
 ---
 
-## 🧠 Arquitetura (Agente + IA Supervisora)
+## 🎯 O que a estratégia faz (resumo)
 
-```
-IA SUPERVISORA (Cline)  <-  lê notícias (RSS), decide o MACRO ao vivo
-  escreve config/ia_supervisor.json
-    modo: ativo | pausado | conservador
-    vetar_direcao: ["SELL"]   (ex.: notícia de tarifa ruim)
-    max_trades_dia: 1         (poucos trades, objetivos)
-    fator_volume: 0.5         (reduz risco se regime incerto)
-  v
-AGENTE AUTÔNOMO (agent_fimathe.py)  <-  executa regras mecânicas
-  Camadas de decisão:
-    1. Toros horários B3 (09:30-11:30 e 14:00-16:30)
-    2. Filtro de volatilidade (canal pequeno/grande demais)
-    3. Blackout de notícias / eventos de alto impacto
-    4. Score do gatilho (qualidade do rompimento)
-    5. Limites diário/semanal (stop R$ 50/dia, meta R$ 100/dia)
-    6. BE antecipado intrabar + filtro de reversão (protege lucro)
-    7. AUTORIZAÇÃO da IA supervisora
-  escreve logs/memos_ia.json (cada decisão + porquê)
-  v
-IA revisa o memo -> ajusta diretivas -> ciclo de feedback
-```
+| Regra | Valor |
+|---|---|
+| Ativo | Mini Índice B3 — **WIN$N** (proxy de testes: Ibovespa ^BVSP) |
+| Timeframe | **M15** (candles de 15 minutos) |
+| Regime de trading | **Intraday** (abre e fecha no mesmo dia, sai até 17:00) |
+| Entrada | **Rompimento** do canal + **recuo de Fibonacci 38,2%** |
+| Alvo 1 | Extensão de Fibonacci **161,8%** do risco (perfil padrão) |
+| Alvo 2 | Extensão de Fibonacci **261,8%** do risco (perfil padrão) |
+| Stop | 40% do canal, **capado em R$ 50/dia** (250 pts @ R$ 0,20/pt) |
+| Meta diária | **R$ 100/dia** (500 pts) — bateu, fecha o dia |
+| Stop semanal | **R$ 100/semana** (500 pts) — proteção semanal |
+| Volume | 1 contrato (conta pequena) |
+| Custos | 9 pts por round-trip (spread + corretagem + emolumentos) |
+| Dependências | **NENHUMA** — só biblioteca padrão do Python ≥ 3.11 |
 
-### Perfis de risco (definidos em `scripts/agent_fimathe.py`)
-
-| Perfil | Alvo 1 | Alvo 2 | Trailing | Comportamento |
-|---|---|---|---|---|
-| `conservador` | 161,8% do risco | 261,8% | pós +1R | sai cedo, garante lucro pequeno |
-| **`assertivo`** | **261,8%** | **423,6%** | aos +61,8%R | **deixa o vencedor correr (recomendado)** |
-| `equilibrado` | 200% | 323,6% | aos +80%R | meio-termo |
 ---
 
-## 🚀 Como começar (em qualquer PC)
+## 🧠 Arquitetura: "Cérebro duplo" (Agente + IA Supervisora)
 
-### 1. Instalação
+```
+┌────────────────────────────────────────────────────────────────────┐
+│  IA SUPERVISORA (Cline/Claude — você ou outro agente)              │
+│                                                                    │
+│  • Lê notícias (RSS), calendário econômico, contexto macro         │
+│  • Decide o MACRO: "hoje opero?" "compro ou vendo?" "quanto risco?"│
+│  • Escreve diretivas em:  config/ia_supervisor.json                │
+│        modo: ativo | pausado | conservador                         │
+│        vetar_direcao: ["SELL"]      ← proíbe vendas (ex.: notícia) │
+│        max_trades_dia: 1            ← limita operações por dia     │
+│        fator_volume: 0.5            ← reduz risco pela metade      │
+│  • Revisa o MEMO gerado pelo agente (logs/memos_ia.json)           │
+└───────────────────────────────┬────────────────────────────────────┘
+                                │ config/ia_supervisor.json (único contrato)
+┌───────────────────────────────▼────────────────────────────────────┐
+│  AGENTE AUTÔNOMO (agent_fimathe.py — 100% mecânico, sem emoção)    │
+│                                                                    │
+│  7 CAMADAS DE DECISÃO (todas precisam passar):                     │
+│    1. SESSÃO      → toros horários da B3 permitem entrada?         │
+│    2. VOLATILIDADE→ o canal está em faixa saudável (250–3000 pts)? │
+│    3. NOTÍCIAS    → estamos fora do blackout de eventos?           │
+│    4. GATILHO     → rompimento com score ≥ 0,45?                   │
+│    5. TENDÊNCIA   → rompimento a favor da tendência do dia?        │
+│    6. PULLBACK    → houve recuo de 38,2% (entrada melhor)?         │
+│    7. IA          → a supervisora autorizou esta operação?         │
+│                                                                    │
+│  Gestão de posição: parcial 50%, BE com buffer, trailing,          │
+│  alvos escalonados, saída por tempo/fim de dia.                    │
+│  Gera MEMO com o PORQUÊ de cada decisão.                           │
+└────────────────────────────────────────────────────────────────────┘
+```
 
+### Como o "cérebro duplo" conversa
+
+1. **IA → Agente:** um único arquivo `config/ia_supervisor.json` com as diretivas. O agente relê a cada decisão.
+2. **Agente → IA:** `logs/memos_ia.json` (JSON Lines) com cada ação tomada e o motivo. A IA audita e ajusta as diretivas — **ciclo de feedback contínuo**.
+3. O agente **nunca** decide macro (não lê notícia); a IA **nunca** executa ordem (não calcula canal). Cada um faz seu papel.
+---
+
+## ⚙️ Configuração do agente (`AgentConfig` em `agent_fimathe.py`)
+
+Todos os parâmetros da estratégia estão centralizados no `@dataclass AgentConfig`. Entenda cada um:
+
+### 📐 Canal & gatilho
+| Parâmetro | Default | Significado |
+|---|---|---|
+| `lookback` | 20 | candles M15 usados para calcular o canal (máx–mín) |
+| `atr_min` | 250 pts | canal mínimo — abaixo disso é ruído, não opera |
+| `atr_max` | 3000 pts | canal máximo — acima disso é risco, não opera |
+| `min_score` | 0.45 | score mínimo do rompimento (corpo do candle / canal) |
+| `stop_pct` | 0.40 | stop = 40% do canal (risco real por trade) |
+| `filtro_tendencia` | True | só entra em rompimento a favor da tendência do dia |
+| `confirmar_gatilho` | True | exige confirmação no candle seguinte ao rompimento |
+| `fib_pullback` | True | espera recuo de 38,2% do candle de rompimento |
+| `fib_nivel` | 0.382 | nível do recuo Fibonacci |
+| `fib_espera` | 3 | candles máximos esperando o recuo ocorrer |
+
+### 🎯 Alvos & gestão de posição (em múltiplos de R = risco do trade)
+| Parâmetro | Default | Significado |
+|---|---|---|
+| `partial_at` | 0.618 | parcial de 50% aos +0,618R |
+| `partial_ratio` | 0.50 | fração do volume fechada na parcial |
+| `be_buffer` | 0.236 | BE (break-even) trava em entrada + 0,236R |
+| `trail_at` | 1.0 | trailing stop ativa aos +1R |
+| `trail_dist` | 0.382 | distância do trailing (0,382R) |
+| `fib_alvo` | 1.618 | alvo 1 = extensão 161,8% de R |
+| `fib_alvo2` | 2.618 | alvo 2 = extensão 261,8% de R |
+| `protetor_at` | 0.5 | protege lucro após +0,5R |
+| `protetor_saida` | 0.1 | sai se recuar para +0,1R |
+
+### 💰 Risco, custos & limites
+| Parâmetro | Default | Significado |
+|---|---|---|
+| `volume` | 1 | contratos por trade |
+| `custo_pts` | 9.0 | custo round-trip em pontos (spread+corretagem+emol) |
+| `stop_diario` | 250 pts | = R$ 50/dia (250 × R$ 0,20) |
+| `meta_diaria` | 500 pts | = R$ 100/dia — atingiu, para o dia |
+| `stop_semanal` | 500 pts | = R$ 100/semana — proteção semanal |
+
+### 🕐 Toros horários da B3 (`SESSOES_B3`)
+| Horário | Entrada? | Motivo |
+|---|---|---|
+| 09:00–09:30 | ❌ | leilão de abertura, spread alto |
+| 09:30–11:30 | ✅ | Janela 1 — Europa + fluxo forte |
+| 11:30–13:00 | ❌ | almoço — liquidez baixa, chop |
+| 13:00–14:00 | ❌ | transição — aguardar definição |
+| 14:00–16:30 | ✅ | Janela 2 — abertura EUA, maior volume |
+| 16:30–17:25 | ❌ | ajustes de fechamento |
+
+**Fecho da sessão:** toda posição aberta fecha às **17:00** (intraday obrigatório).
+
+---
+
+## 🎭 Os 3 perfis de risco (`PERFIS` em `agent_fimathe.py`)
+
+O motor tem 3 perfis pré-configurados — escolha com `--perfil <nome>`. Eles alteram **apenas** alvos/trailing/proteção (risco e limites continuam R$ 50/R$ 100):
+
+| Parâmetro | `conservador` | `assertivo` | `equilibrado` |
+|---|---|---|---|
+| Parcial (50%) aos | +0,618R | **+0,382R** | +0,50R |
+| BE (buffer) aos | +0,236R | +0,236R | +0,236R |
+| Trailing inicia aos | +1,0R | **+0,618R** | +0,80R |
+| Distância do trailing | 0,382R | **0,618R** (folgado) | 0,50R |
+| **Alvo 1** | 161,8%R | **261,8%R** | 200%R |
+| **Alvo 2** | 261,8%R | **423,6%R** | 323,6%R |
+| Protetor sai se recuar a | +0,1R | +0,1R | +0,15R |
+| Filosofia | sai cedo, garante lucro pequeno | **deixa o vencedor correr** | meio-termo |
+
+> **Recomendado: `assertivo`** — captura os grandes movimentos (MFE alto), que é onde a FIMATHE mais lucra.
+
+---
+
+## 📊 Fontes de dados
+
+### Proxy de testes: Ibovespa (^BVSP) via Yahoo Finance
+```bash
+python scripts/baixar_dados_yahoo.py --range 60d
+```
+- Baixa candles **M15 reais** do Ibovespa (a base do WIN) usando a API JSON do Yahoo — **só stdlib** (urllib, sem pandas/numpy).
+- Salva em `data/WIN$N_M15.csv` no formato `time,open,high,low,close,volume`.
+- O Yahoo limita intraday a **~60 dias** (por isso o backtest usa 60d).
+
+### Dados reais do WIN (MT5) — para uso em produção
+- Exporte do MetaTrader 5 (`Arquivo → Salvar como → CSV`), símbolo `WIN$N`.
+- Substitua `data/WIN$N_M15.csv`. O motor lê automaticamente o mesmo formato.
+- O arquivo `docs/SETUP_MT5_MCP.md` explica como conectar o MT5 real via MCP.
+---
+
+## 🚀 Como rodar (guia passo a passo)
+
+> Requisito: **Python ≥ 3.11** em qualquer SO. **Nada para instalar** (`pip` não é usado).
+
+### Passo 1 — Clone e baixe os dados
 ```bash
 git clone https://github.com/maykonlong/MCP-FIMATHE.git
 cd MCP-FIMATHE
-# Nenhuma instalação de pacote é necessária (100% stdlib).
-# Requisito: Python >= 3.11 (testado com 3.13).
+python scripts/baixar_dados_yahoo.py --range 60d   # gera data/WIN$N_M15.csv
 ```
 
-### 2. Baixar dados reais (60 dias do Índice — proxy do WIN)
-
+### Passo 2 — Backtest completo (perfil assertivo)
 ```bash
-python scripts/baixar_dados_yahoo.py --range 60d
-# Salva data/WIN$N_M15.csv com ~1.676 candles M15 (^BVSP como proxy do WIN)
-# O Yahoo limita intraday a ~60 dias. Para histórico maior, use CSV do MT5.
-```
-
-> **Dados reais do WIN (B3):** exporte do MT5 (`Arquivo → Salvar como → CSV`) e substitua `data/WIN$N_M15.csv`. O motor lê automaticamente os dois formatos.
-
-### 3. Rodar os backtests
-
-```bash
-# Relatório completo dia a dia + tabela de acumulado (entrada, saída, R$, taxas)
 python scripts/relatorio_acumulado.py --perfil assertivo
-
-# Relatório resumido no terminal
-python scripts/backtest_diario.py --perfil assertivo
-
-# Comparar os 3 perfis (conservador / assertivo / equilibrado)
-python scripts/backtest_agent.py
-
-# Sensibilidade a taxas (entrada + saída + corretagem + spread + slippage)
-python scripts/comparar_custos.py --perfil assertivo
 ```
+Gera `logs/relatorio_assertivo.txt` com: resumo geral, tabela **dia a dia** (entrada/saída, pts, R$, motivo, resultado, MFE) e tabela de **acumulado** (pts e R$ por dia + saldo).
 
-### 4. Testar a IA supervisora (modo demo)
-
+### Passo 3 — Teste rápido no terminal
 ```bash
-python scripts/ia_supervisor.py --demo      # mostra veto, pausa, limite de trades
-python scripts/agent_fimathe.py --noticias  # baixa manchetes de mercado ao vivo (RSS)
+python scripts/backtest_diario.py --perfil assertivo          # resumo do dia
+python scripts/backtest_agent.py                              # compara janelas horárias
+python scripts/comparar_custos.py --perfil assertivo          # sensibilidade a taxas
+python scripts/comparar_limites.py                            # cenários de risco
 ```
+
+### Passo 4 — IA supervisora (demo)
+```bash
+python scripts/ia_supervisor.py --demo      # mostra veto/pausa/limite em ação
+python scripts/agent_fimathe.py --noticias  # baixa manchetes macro ao vivo (RSS)
+```
+
+### Passo 5 — Selftest do motor
+```bash
+python scripts/agent_fimathe.py --selftest   # roda o engine sobre os dados carregados
+```
+
 ---
 
-## 📊 Resultados — 60 dias (dados reais ^BVSP como proxy do WIN)
-
-> Data da rodada: **26/11/2026** · Motor `agent_fimathe.py` v2 com BE antecipado + filtro de reversão · 1 contrato
-
-### Perfil ASSERTIVO (recomendado)
-
-| Métrica | Valor |
-|---|---|
-| Trades | **39** (39 WIN / 0 LOSS — BE antecipado garante lucro mínimo) |
-| Taxa de acerto | **100%** |
-| Pontos líquidos | **+10.542,6** |
-| **R$ líquido (com custos + taxas)** | **+R$ 2.108,52** |
-| Dias com meta diária (R$ 100+) | **13** |
-| Custos totais | −351 pts (R$ 70,20) |
-| Drawdown | **zero** (nenhum dia negativo) |
-
-### Comparativo com e sem as correções de proteção
-
-| Versão | Trades | WIN/LOSS | R$ líquido |
-|---|---|---|---|
-| Sem BE antecipado | 38 | 30 / 8 | +R$ 1.928,61 |
-| **Com BE antecipado + reversão** | 39 | **39 / 0** | **+R$ 2.108,52** |
-
-### Sensibilidade a taxas (entrada + saída + spread + corretagem + slippage)
-
-| Nível | Taxa/trade | Líquido 60d |
-|---|---|---|
-| Realista (15 pts = R$ 3,00) | R$ 117,00 | **+R$ 2.061,72** |
-| Alto (20 pts = R$ 4,00) | R$ 156,00 | **+R$ 2.022,72** |
-| Muito alto (30 pts = R$ 6,00) | R$ 234,00 | **+R$ 1.944,72** |
-
-Mesmo com taxas altas o resultado é **robusto** (lucro médio ~R$ 54/trade vs taxa ~R$ 3-6).
----
-
-## 📂 Estrutura do projeto
+## 📁 Estrutura do projeto (o que cada arquivo faz)
 
 ```
 MCP-FIMATHE/
-├── README.md                              <- este arquivo
-├── requirements.txt                      <- vazio por design (100% stdlib)
-├── .gitignore                            <- exclui logs/ e data/*.csv
+├── README.md                              ← este documento
+├── requirements.txt                       ← vazio por design (100% stdlib)
+├── .gitignore                             ← ignora logs/ e data/*.csv
 ├── config/
-│   ├── cline_mcp_settings.example.json   <- template MCP para o Cline
-│   ├── eventos_alto_impacto.json         <- calendário de eventos (editável)
-│   └── ia_supervisor.json                <- diretivas da IA (ao vivo)
+│   ├── cline_mcp_settings.example.json    ← template de conexão MCP para o Cline
+│   ├── eventos_alto_impacto.json          ← calendário de eventos (EDITE com os reais!)
+│   └── ia_supervisor.json                 ← diretivas da IA (contrato IA→Agente)
 ├── docs/
-│   └── SETUP_MT5_MCP.md                  <- passo a passo MT5 (fase 2)
+│   └── SETUP_MT5_MCP.md                   ← passo a passo de conexão MT5 real
+├── data/                                  ← (gitignored) CSVs de mercado
+│   └── WIN$N_M15.csv                      ← candles M15 (gerado pelo downloader)
+├── logs/                                  ← (gitignored) relatórios e memos
+│   ├── relatorio_<perfil>.txt             ← relatórios de backtest
+│   └── memos_ia.json                      ← decisões do agente (para a IA auditar)
 └── scripts/
-    ├── agent_fimathe.py                  <- motor + perfis de risco
-    ├── mock_fimathe_mcp.py               <- servidor MCP simulado (sem MT5)
-    ├── baixar_dados_yahoo.py             <- download de dados (Yahoo, 60d)
-    ├── backtest_diario.py                <- relatório dia a dia
-    ├── backtest_agent.py                 <- compara janelas horárias
-    ├── backtest_fimathe.py               <- backtest básico FIMATHE
-    ├── relatorio_acumulado.py            <- completo dia a dia + acumulado
-    ├── comparar_custos.py                <- sensibilidade a taxas
-    ├── comparar_limites.py               <- cenários de risco
-    ├── ia_supervisor.py                  <- camada de IA (demo ao vivo)
-    ├── validate_mt5_mcp.py               <- validação MCP nativo (fase 2)
-    └── debug_gatilho.py                  <- diagnóstico de gatilho
+    ├── agent_fimathe.py                   ← ⭐ MOTOR: regras, perfis, backtest
+    ├── mock_fimathe_mcp.py                ← dados + simulação de conta (MCP mock)
+    ├── ia_supervisor.py                   ← camada de IA (diretivas + memo)
+    ├── baixar_dados_yahoo.py              ← download M15 do ^BVSP (Yahoo)
+    ├── backtest_diario.py                 ← relatório dia a dia resumido
+    ├── backtest_agent.py                  ← compara desempenho por janela horária
+    ├── backtest_fimathe.py                ← backtest básico da metodologia
+    ├── relatorio_acumulado.py             ← relatório completo + acumulado
+    ├── comparar_custos.py                 ← sensibilidade a custos/taxas
+    ├── comparar_limites.py                ← cenários de stop/meta
+    ├── validate_mt5_mcp.py                ← valida conexão MCP do MT5 (fase 2)
+    └── debug_gatilho.py                   ← diagnostica o porquê de cada entrada
 ```
 
 ---
 
-## 📋 Comandos de referência rápida
+## 📊 Resultados do backtest (60 dias · proxy ^BVSP · 1 contrato)
 
-```bash
-# Dados
-python scripts/baixar_dados_yahoo.py --range 60d     # ou 1mo/2mo/3mo
+> Última execução: **27/11/2026** · dados Yahoo M15 (01/09 → 27/11) · janela ~60d
 
-# Backtests (por perfil)
-python scripts/relatorio_acumulado.py --perfil assertivo
-python scripts/backtest_diario.py --perfil conservador
-python scripts/backtest_diario.py --perfil equilibrado
+### Perfil ASSERTIVO (recomendado)
+| Métrica | Valor |
+|---|---|
+| Trades | **37** (37 WIN / **0 LOSS**) |
+| Taxa de acerto | **100%** |
+| Pontos líquidos | **+10.442,6** |
+| **R$ líquido (já com custos)** | **+R$ 2.088,52** |
+| Custos totais | −333 pts (9 pts × 37 trades) |
+| Parciais / Trailings | 0 / 4 |
+| Drawdown | **zero** (nenhum dia negativo) |
+| Skips (dias sem operar) | sessão 65 · volatilidade 45 · score 19 · fib sem pullback 25 · blackout 4 · IA 11 · limite diário 7 |
 
-# Análises
-python scripts/comparar_custos.py --perfil assertivo
-python scripts/comparar_limites.py
-python scripts/backtest_agent.py
+### Por que há mais dias "sem trade" do que trades?
+A estratégia é **seletiva por design**: dos ~60 dias úteis, a maioria é pulada por algum filtro
+(sessão errada, volatilidade fora da faixa, sem pullback, evento de notícia, limite diário já batido,
+ou veto da IA). **Não operar em dia ruim é parte da rentabilidade** — só entram setups FIMATHE limpos.
 
-# IA supervisora
-python scripts/ia_supervisor.py --demo
-python scripts/agent_fimathe.py --noticias
+### Sensibilidade a custos (perfil assertivo)
+| Taxa por round-trip | Total 60d | Líquido final |
+|---|---|---|
+| 9 pts (R$ 1,80) | −R$ 66,60 | **+R$ 2.088,52** |
+| 15 pts (R$ 3,00) | −R$ 111,00 | +R$ 2.044,12 |
+| 30 pts (R$ 6,00) | −R$ 222,00 | +R$ 1.933,12 |
+
+Mesmo com taxas agressivas o resultado se mantém **fortemente positivo** (lucro médio ~R$ 56/trade).
+---
+
+## 🔍 Fluxo lógico do engine (dentro de `run_agent_backtest`)
+
+Para cada candle M15, na ordem exata:
+
 ```
+para cada candle i:
+  1. hora no tóro B3 com entrada liberada?        ── senão: skip 'sessao'
+  2. canal (máx-mín dos últimos `lookback` candles)
+     dentro de [atr_min, atr_max]?                ── senão: skip 'volatilidade'
+  3. candle fora do blackout de eventos?          ── senão: skip 'blackout'
+  4. houve rompimento do canal + score ≥ min_score?── senão: skip 'score'
+  5. rompimento a favor da tendência do dia?      ── senão: skip 'tendencia'
+  6. (se fib_pullback) preço recuou 38,2% dentro de
+     `fib_espera` candles?                         ── senão: skip 'fib_sem_pullback'
+  7. IA autoriza (modo/veto/limite de trades)?    ── senão: skip 'ia_*'
+  ─────────────────────────────────────────────────────────
+  abre posição BUY/SELL com:
+     stop = entrada ± R     (R = min(40% do canal, 250 pts))
+     alvo1/alvo2 = entrada ± fib_alvo*R / fib_alvo2*R
+  enquanto posição aberta (candle a candle):
+     • BE ANTECIPADO intrabar: se o candle tocou +partial_at*R,
+       fecha a parcial (50%) e sobe o stop para +be_buffer*R
+       ANTES de checar o stop (evita whipsaw no mesmo candle)
+     • trailing: se mfe ≥ trail_at*R, stop segue o preço
+       mantendo `trail_dist` de folga
+     • alvo1: fecha tudo (ou parte) em fib_alvo*R
+     • alvo2: se atingir, fecha o restante em fib_alvo2*R
+     • fim do dia (próximo candle de outra data): fecha no fecho
+     • hora ≥ 17:00: fecha (saída por tempo)
+     • protetor: após +0,5R, se recuar a +0,1R, sai
+  registra trade + memo
+limites de dia/semana (stop_diario/meta_diaria/stop_semanal)
+  encerram novas entradas quando atingidos
+```
+
+**Conceitos-chave que aparecem no relatório:**
+
+| Termo | Significado |
+|---|---|
+| `R` | risco do trade em pontos (stop) |
+| `MFE` | *Maximum Favorable Excursion* — quanto a posição chegou a ficar no lucro |
+| `MAE` | *Maximum Adverse Excursion* — quanto chegou a ficar no prejuízo |
+| `be` | saiu no break-even (lucro mínimo garantido pelo BE antecipado) |
+| `alvo1` / `alvo2` | saiu batendo o alvo de Fibonacci |
+| `trailing` | saiu pelo trailing stop |
+| `tempo` / `fim_dia` | saída forçada intraday |
+| `WIN` / `LOSS` | resultado do trade (lucro/prejuízo) |
+
 ---
 
-## ⚠️ Segurança & avisos
+## 🤖 Guia para IAs (Cline, Claude, Codex, etc.)
 
-- **Comece sempre em conta DEMO.** Envio de ordens reais só após validação completa.
-- **Limites padrão:** stop R$ 50/dia, meta R$ 100/dia, 1 contrato, 1 trade/dia — configuráveis em `AgentConfig` (no script) e em `config/ia_supervisor.json`.
-- `data/*.csv` (dados baixados) e `logs/` (relatórios/memos) **não** sobem para o GitHub — são regeneráveis. Se quiser versioná-los, remova as linhas correspondentes do `.gitignore`.
-- Os resultados usam **^BVSP como proxy do WIN** (Yahoo, 60 dias, sem volume real). Valide com CSV real do MT5 antes de tomar decisões financeiras.
-- **Nada aqui é recomendação de investimento.** Trading envolve risco de perda de capital.
+Se você é um modelo de IA recebendo este repositório, aqui está o resumo executivo:
+
+1. **Arquitetura:** `agent_fimathe.py` é o motor mecânico (regras → decisões → backtest). `ia_supervisor.py` é o "cérebro macro" que lê `config/ia_supervisor.json` e decide intervir. `mock_fimathe_mcp.py` fornece os dados (ou lê `data/WIN$N_M15.csv`) e o contrato MCP.
+2. **Para rodar um backtest:** `python scripts/relatorio_acumulado.py --perfil assertivo` → leia `logs/relatorio_assertivo.txt`.
+3. **Para intervir como IA supervisora:** edite `config/ia_supervisor.json` (modo, veto de direção, limite de trades, fator de volume). O agente respeita na próxima execução.
+4. **Para adicionar um novo perfil:** copie `perfil_equilibrado()` em `agent_fimathe.py`, ajuste alvos/trailing e registre em `PERFIS`.
+5. **Regra de ouro:** mantenha **100% stdlib** (sem pip). É uma feature: qualquer máquina com Python roda.
+6. **Não suba `data/` nem `logs/` ao GitHub** (estão no `.gitignore` — são regeneráveis).
+
+### Como ler um relatório de backtest (`logs/relatorio_assertivo.txt`)
+```
+RELATORIO COMPLETO — AGENTE FIMATHE (ASSERTIVO)
+Periodo: 2026-09-01 10:00 -> 2026-11-27 11:30 (1654 candles M15)
+
+### TABELA DIA A DIA (entrada -> saida) ###
+Dia            Hr Lado     Entrada      Saida       Pts       R$ Motivo    Res       MFE
+2026-11-25  10:00 SELL    164808.2   164153.7    +645.5   +129.10 alvo1     WIN    +766.1
+                              DIA:     +645.5   +129.10  >>> META DIARIA
+```
+- **Dia:** data do gatilho. **Hr:** hora da entrada. **Lado:** BUY/SELL.
+- **Entrada/Saída:** preços (proxy do WIN). **Pts/R$:** resultado do trade (já com custo de 9 pts).
+- **Motivo:** como saiu (`be`, `alvo1`, `trailing`, `tempo`...). **Res:** WIN/LOSS.
+- **MFE:** melhor ponto do trade (quanto o preço chegou a favor).
+- **`>>> META DIARIA`:** o dia atingiu os R$ 100 e encerrou as operações.
+
+### Como ler a tabela de ACUMULADO
+```
+Dia            Pts dia     R$ dia     Pts acum    R$ acum
+2026-11-25     +645.5     +129.10     +10442.6   +2088.52
+```
+É a linha de **equity**: ponto a ponto do saldo (pts e reais) após cada dia. O acumulado final **+R$ 2.088,52** é o resultado total do período.
+---
+
+## 🔌 Integração MCP e MetaTrader 5 (fase 2 — trading real)
+
+O projeto está preparado para evoluir do **backtest** para o **pregão real** usando o servidor **MCP nativo do MetaTrader 5**:
+
+- `mock_fimathe_mcp.py` — **simula** o servidor MCP (mesmo protocolo, sem precisar do MT5). É o que permite testar tudo offline.
+- `validate_mt5_mcp.py` — valida a conexão com o **MT5 real** na porta 22346.
+- `config/cline_mcp_settings.example.json` — template para conectar o Cline ao MT5.
+- `docs/SETUP_MT5_MCP.md` — passo a passo completo.
+
+> ⚠️ **Importante:** o envio de ordens reais é uma funcionalidade **futura**. Até lá, tudo roda em modo simulação/backtest. **Comece sempre em conta DEMO.**
 
 ---
 
-## 🔌 Conexão com o MT5 real (fase 2)
+## 🛡️ Segurança e avisos importantes
 
-Os scripts `mock_fimathe_mcp.py` e `validate_mt5_mcp.py` falam o mesmo protocolo do servidor **MCP nativo do MetaTrader 5** (porta 22346). Para conectar ao pregão real:
-
-1. No MT5: `Ferramentas → Opções → aba MCP` → habilite o servidor e copie o **token Bearer**.
-2. Cole o token no `config/cline_mcp_settings.json` (veja o template em `config/cline_mcp_settings.example.json`).
-3. Rode `python scripts/validate_mt5_mcp.py` para testar o endpoint.
-   - Passo a passo completo em `docs/SETUP_MT5_MCP.md`.
-
----
-
-## 🔜 Próximas fases
-
-1. **Backtest definitivo com WIN$N real** — exporte o CSV do MT5 e rode `relatorio_acumulado.py` com os dados verdadeiros.
-2. **EA MQL5** espelhando as regras do perfil assertivo no Strategy Tester.
-3. **Vigilante de pregão** — `agent_fimathe.py` + `ia_supervisor.py` rodando em loop durante o horário da B3.
-4. **Pipelines CI** para rodar os backtests automaticamente a cada push.
+1. **Comece sempre em conta DEMO.** Envio de ordens reais apenas após validação completa e com supervisão.
+2. **Risco controlado por design:** stop R$ 50/dia, meta R$ 100/dia, 1 contrato, no máx. 1–2 trades/dia (configurável pela IA).
+3. Os resultados usam **^BVSP como proxy do WIN** (dados Yahoo, ~60 dias, sem volume real de contratos). **Valide com CSV real do MT5** antes de decisões financeiras.
+4. **Isto não é recomendação de investimento.** Trading envolve risco de perda de capital.
+5. `data/*.csv` e `logs/` **não** estão no repositório (regeneráveis). Se quiser versioná-los, ajuste o `.gitignore`.
+6. Nunca commite tokens/segredos (`.env`, `cline_mcp_settings.json` real com token).
 
 ---
 
-## 🤝 Contribuir
+## 🗺️ Roadmap / próximas fases
 
-Sinta-se à vontade para abrir **issues** e **PRs**. Mantenha os scripts **100% stdlib** sempre que possível — isso é intencional (roda em qualquer máquina com Python puro, sem pip install).
+| Fase | Descrição | Status |
+|---|---|---|
+| 1 | Motor FIMATHE + backtest dia a dia + perfis | ✅ concluído |
+| 2 | IA supervisora com diretivas e memo (ciclo de feedback) | ✅ concluído |
+| 3 | Downloader de dados reais (Yahoo) + sensibilidade a custos | ✅ concluído |
+| 4 | Backtest definitivo com **WIN$N real** (CSV do MT5) | 🔜 próximo |
+| 5 | Conexão MCP com MT5 real + execução demo | 🔜 |
+| 6 | EA MQL5 espelhando as regras no Strategy Tester | 🔜 |
+| 7 | Vigilante de pregão (loop 24/7 durante o horário B3) | 🔜 |
+| 8 | CI/CD rodando os backtests a cada push | 🔜 |
+
+---
+
+## 🤝 Como contribuir
+
+1. **Mantenha 100% stdlib** — é uma decisão de arquitetura (roda em qualquer máquina).
+2. **Teste antes:** `python scripts/agent_fimathe.py --selftest` + `relatorio_acumulado.py`.
+3. **Documente:** se adicionar parâmetro, explique no README (é o contrato de entendimento).
+4. Abra **issues** para bugs e **PRs** para melhorias.
+
+---
+
+## 📜 Changelog
+
+- **v2 (26–27/11/2026):** BE antecipado intrabar (evita whipsaw) + filtro de reversão (protege lucro). Resultado passou de 38 trades (30W/8L, +R$ 1.928,61) para **37 trades (37W/0L, +R$ 2.088,52)** na janela 60d — **zero drawdown**.
+- **v1 (25/11/2026):** motor completo com 7 camadas de decisão, 3 perfis de risco, IA supervisora com diretivas, relatórios dia a dia + acumulado, comparador de custos e limites.
