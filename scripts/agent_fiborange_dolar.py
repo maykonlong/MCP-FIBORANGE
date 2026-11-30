@@ -66,7 +66,7 @@ def carregar_csv_dolar(caminho_csv: str, scale: float = 100_000) -> list[dict]:
 
 def run_dolar_backtest(
     csv_path: str,
-    perfil_nome: str = "assertivo",
+    perfil_nome: str = "dolar_assertivo",
     scale: float = 100_000,
     hour_start: int = 0,
     hour_end: int = 24,
@@ -77,7 +77,10 @@ def run_dolar_backtest(
     engine para ele. Assim o usuário pode passar um CSV cru (BRL) ou já
     escalado (com --scale 1).
     """
-    cfg = perfil(perfil_nome)
+    if perfil_nome.startswith("dolar_"):
+        cfg = perfil_dolar(perfil_nome)
+    else:
+        cfg = perfil(perfil_nome)
     path = csv_path
     tmp_path = None
 
@@ -137,6 +140,94 @@ def baixar_dolar_yahoo(intervalo: str = "15m", periodo: str = "1mo") -> str:
                 "volume": int(c.get("volume") or 0),
             })
     return str(csv_path)
+# ── Perfis específicos para DÓLAR (BRL=X escalado ×100.000) ──────────────────
+def perfil_dolar_assertivo() -> AgentConfig:
+    """
+    Assertivo para dólar (BRL=X ×100.000):
+    - Lookback mais curto (12 candles = 3h): dólar reage mais rápido
+    - ATR [200, 4000] pts: ruído menor e spikes maiores permitidos
+    - Score 0.40: mais entradas, menos filtro
+    - Alvo 161.8%R (não 261.8%): dólar tende a reverter mais rápido
+    - Trailing mais agressivo (inicia 0.5R, dist 0.5R)
+    - Stop diário R$ 100 (500 pts), meta R$ 200 (1000 pts)
+    """
+    cfg = AgentConfig()
+    # Volatilidade
+    cfg.lookback = 12
+    cfg.atr_min = 200.0
+    cfg.atr_max = 4000.0
+    cfg.min_score = 0.40
+    # Gestão — deixar correr mas proteger
+    cfg.partial_at = 0.382
+    cfg.be_buffer = 0.236
+    cfg.trail_at = 0.5
+    cfg.trail_dist = 0.5
+    cfg.fib_alvo = 1.618
+    cfg.fib_alvo2 = 2.618
+    cfg.protetor_at = 0.5
+    cfg.protetor_saida = 0.15
+    # Risco — limites reais de R$
+    cfg.stop_diario = 500.0   # R$ 100/dia (500 pts × R$ 0.20)
+    cfg.meta_diaria = 1000.0  # R$ 200/dia
+    cfg.stop_semanal = 1000.0 # R$ 200/semana
+    return cfg
+
+
+def perfil_dolar_conservador() -> AgentConfig:
+    """Conservador para dólar: sai cedo, garante lucro pequeno."""
+    cfg = AgentConfig()
+    cfg.lookback = 15
+    cfg.atr_min = 250.0
+    cfg.atr_max = 3000.0
+    cfg.min_score = 0.45
+    cfg.partial_at = 0.618
+    cfg.be_buffer = 0.382
+    cfg.trail_at = 0.8
+    cfg.trail_dist = 0.382
+    cfg.fib_alvo = 1.618
+    cfg.fib_alvo2 = 2.0
+    cfg.protetor_at = 0.3
+    cfg.protetor_saida = 0.1
+    cfg.stop_diario = 250.0   # R$ 50
+    cfg.meta_diaria = 500.0   # R$ 100
+    return cfg
+
+
+def perfil_dolar_equilibrado() -> AgentConfig:
+    """Equilibrado para dólar."""
+    cfg = AgentConfig()
+    cfg.lookback = 15
+    cfg.atr_min = 200.0
+    cfg.atr_max = 3500.0
+    cfg.min_score = 0.42
+    cfg.partial_at = 0.5
+    cfg.be_buffer = 0.236
+    cfg.trail_at = 0.618
+    cfg.trail_dist = 0.5
+    cfg.fib_alvo = 2.0
+    cfg.fib_alvo2 = 3.0
+    cfg.protetor_at = 0.5
+    cfg.protetor_saida = 0.1
+    cfg.stop_diario = 375.0   # R$ 75
+    cfg.meta_diaria = 750.0   # R$ 150
+    return cfg
+
+
+PERFIS_DOLAR = {
+    "dolar_conservador": perfil_dolar_conservador,
+    "dolar_assertivo": perfil_dolar_assertivo,
+    "dolar_equilibrado": perfil_dolar_equilibrado,
+}
+
+
+def perfil_dolar(nome: str) -> AgentConfig:
+    """Retorna config de perfil específico para dólar."""
+    fn = PERFIS_DOLAR.get((nome or "dolar_assertivo").lower())
+    if fn is None:
+        raise ValueError(f"Perfil dólar inválido: {nome}. Disponíveis: {list(PERFIS_DOLAR)}")
+    return fn()
+
+
 # ── Demo rápido ─────────────────────────────────────────────────────────────
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(description="Backtest Dólar FIBORANGE")
@@ -149,6 +240,20 @@ if __name__ == "__main__":
         default="assertivo",
         choices=["conservador", "assertivo", "equilibrado"],
         help="Perfil de risco",
+    )
+    ap.add_argument(
+        "--perfil",
+        type=str,
+        default="dolar_assertivo",
+        choices=[
+            "dolar_conservador",
+            "dolar_assertivo",
+            "dolar_equilibrado",
+            "conservador",
+            "assertivo",
+            "equilibrado",
+        ],
+        help="Perfil de risco (dolar_*: para BRL=X / conservador/assertivo/equilibrado: agente geral)",
     )
     ap.add_argument(
         "--scale",
@@ -198,3 +303,33 @@ if __name__ == "__main__":
             "\nNenhum trade gerado. Verifique se o CSV tem ranges de canal "
             "adequados (high-low ≥ 30 pts *antes* da escala de 100.000)."
         )
+    ap.add_argument(
+        "--perfil",
+        type=str,
+        default="dolar_assertivo",
+        choices=[
+            "dolar_conservador",
+            "dolar_assertivo",
+            "dolar_equilibrado",
+            "conservador",
+            "assertivo",
+            "equilibrado",
+        ],
+        help="Perfil de risco (dolar_*: para BRL=X / conservador/assertivo/equilibrado: agente geral)",
+    )
+
+    return 0
+    ap.add_argument(
+        "--perfil",
+        type=str,
+        default="dolar_assertivo",
+        choices=[
+            "dolar_conservador",
+            "dolar_assertivo",
+            "dolar_equilibrado",
+            "conservador",
+            "assertivo",
+            "equilibrado",
+        ],
+        help="Perfil de risco (dolar_*: para BRL=X / conservador/assertivo/equilibrado: agente geral)",
+    )
