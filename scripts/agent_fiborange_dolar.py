@@ -179,7 +179,7 @@ def perfil_dolar_conservador() -> AgentConfig:
     cfg.lookback = 15
     cfg.atr_min = 250.0
     cfg.atr_max = 3000.0
-    cfg.min_score = 0.45
+    cfg.min_score = 0.55      # mais rigoroso
     cfg.partial_at = 0.618
     cfg.be_buffer = 0.382
     cfg.trail_at = 0.8
@@ -303,33 +303,4 @@ if __name__ == "__main__":
             "\nNenhum trade gerado. Verifique se o CSV tem ranges de canal "
             "adequados (high-low ≥ 30 pts *antes* da escala de 100.000)."
         )
-    ap.add_argument(
-        "--perfil",
-        type=str,
-        default="dolar_assertivo",
-        choices=[
-            "dolar_conservador",
-            "dolar_assertivo",
-            "dolar_equilibrado",
-            "conservador",
-            "assertivo",
-            "equilibrado",
-        ],
-        help="Perfil de risco (dolar_*: para BRL=X / conservador/assertivo/equilibrado: agente geral)",
-    )
-
-    return 0
-    ap.add_argument(
-        "--perfil",
-        type=str,
-        default="dolar_assertivo",
-        choices=[
-            "dolar_conservador",
-            "dolar_assertivo",
-            "dolar_equilibrado",
-            "conservador",
-            "assertivo",
-            "equilibrado",
-        ],
-        help="Perfil de risco (dolar_*: para BRL=X / conservador/assertivo/equilibrado: agente geral)",
-    )
+    
