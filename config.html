@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<title>Configuração FIBORANGE</title>
+<style>
+body {font-family: Arial, sans-serif; max-width: 900px; margin: 2rem auto; padding: 0 1rem; line-height: 1.5;}
+h1 {text-align: center; color: #333;}
+.card {border: 1px solid #ddd; border-radius: 6px; padding: 1rem; margin-bottom: 1rem; background: #fafafa;}
+label {display: block; margin: 0.5rem 0; font-weight: bold;}
+input[type=number], input[type=text] {width: 120px; padding: 0.4rem; box-sizing: border-box;}
+button {padding: 0.5rem 1rem; margin: 0.2rem; cursor: pointer; border: none; border-radius: 4px;}
+.btn-primary {background: #2d5a2d; color: white;}
+.btn-secondary {background: #555; color: white;}
+.btn-small {padding: 0.3rem 0.6rem; font-size: 0.8rem;}
+.status {padding: 0.5rem; margin: 1rem 0; border-radius: 4px; display: none; font-weight: bold;}
+.status.ok {background: #d4edda; color: #155724;}
+.status.err {background: #f8d7da; color: #721c24;}
+.row {display: flex; flex-wrap: wrap; gap: 1rem; align-items: center;}
+</style>
+</head>
+<body>
+<h1>Configuração FIBORANGE</h1>
+
+<div class="card">
+  <h3>Modo de Risco (ganho/perda)</h3>
+  <label><input type="radio" name="risk_mode" value="isolated"> Isolado (limite por símbolo)</label>
+  <label><input type="radio" name="risk_mode" value="combined" checked> Combinado (soma P&L de todos os símbolos)</label>
+  <p style="font-size:0.85em; margin:0.5rem 0;">
+    isolated: cada símbolo tem seu próprio stop/diário (stop_diario_brl, meta_diaria_brl).
+    combined: todos os símbolos somam P&L e o limite combinado (stop_diario_brl, meta_diaria_brl) é o mesmo para todos.
+  </p>
+</div>
+
+<div class="card">
+  <h3>Configurações por Símbolo</h3>
+  <div id="symbols-container"></div>
+</div>
+
+<div class="card">
+  <h3>Limites Globais (usados no modo combinado)</h3>
+  <label>Volume global: <input type="number" id="volume_global" min="1" step="1" value="1"></label>
+  <label>Stop diário global (R$): <input type="number" id="stop_global" min="0" step="0.01" value="50.0"></label>
+  <label>Meta diária global (R$): <input type="number" id="meta_global" min="0" step="0.01" value="100.0"></label>
+</div>
+
+<div class="card">
+  <h3>Carregar / Salvar Configuração</h3>
+  <button class="btn btn-secondary" id="btn-load">Carregar config/auto_trader.json</button>
+  <button class="btn btn-primary" id="btn-save">Salvar config/auto_trader.json (download)</button>
+  <p style="font-size:0.8em; margin-top:0.5rem;">
+    Dica: abra este arquivo diretamente no browser (file://) ou sirva com
+    <code>python -m http.server</code> na pasta do projeto.
+  </p>
+</div>
+
+<div id="status" class="status ok" style="display:none;"></div>
+
+<script>
+(function() {
+  const SYMBOLS = ['WIN$N', 'BRL=X'];
+  const DEFAULTS = {
+    volume: 1,
+    stop_diario_brl: 50.0,
+    meta_diaria_brl: 100.0
+  };
+  let cfg = {
+    risk_mode: 'combined',
+    symbols: {},
+    volume_global: 1,
+    stop_global: 50.0,
+    meta_global: 100.0
+  };
+
+  function renderSymbols() {
+    const container = document.getElementById('symbols-container');
+    container.innerHTML = '';
+    SYMBOLS.forEach((sym, idx) => {
+      const row = document.createElement('div');
+      row.className = 'row';
+      const cur = cfg.symbols[sym] || {...DEFAULTS};
+      row.innerHTML = `
+        <label>${sym}</label>
+        <label>Volume: <input type="number" min="1" step="1" value="${cur.volume}" data-field="volume" data-sym="${sym}"></label>
+        <label>Stop (R$): <input type="number" min="0" step="0.01" value="${cur.stop_diario_brl}" data-field="stop_diario_brl" data-sym="${sym}"></label>
+        <label>Meta (R$): <input type="number" min="0" step="0.01" value="${cur.meta_diaria_brl}" data-field="meta_diaria_brl" data-sym="${sym}"></label>
+      `;
+      container.appendChild(row);
+    });
+  }
+
+  function collectFromDOM() {
+    const risk = document.querySelector('input[name="risk_mode"]:checked')?.value || 'combined';
+    cfg.risk_mode = risk;
+    cfg.volume_global = parseFloat(document.getElementById('volume_global').value) || 1;
+    cfg.stop_global = parseFloat(document.getElementById('stop_global').value) || 50.0;
+    cfg.meta_global = parseFloat(document.getElementById('meta_global').value) || 100.0;
+    cfg.symbols = {};
+    SYMBOLS.forEach(sym => {
+      const volEl = document.querySelector(`input[data-sym="${sym}"][data-field="volume"]`);
+      const stopEl = document.querySelector(`input[data-sym="${sym}"][data-field="stop_diario_brl"]`);
+      const metaEl = document.querySelector(`input[data-sym="${sym}"][data-field="meta_diaria_brl"]`);
+      if (volEl || stopEl || metaEl) {
+        cfg.symbols[sym] = {
+          volume: volEl ? (parseFloat(volEl.value) || 1) : 1,
+          stop_diario_brl: stopEl ? (parseFloat(stopEl.value) || 50.0) : 50.0,
+          meta_diaria_brl: metaEl ? (parseFloat(metaEl.value) || 100.0) : 100.0
+        };
+      }
+    });
+  }
+
+  function showStatus(msg, type = 'ok') {
+    const el = document.getElementById('status');
+    el.textContent = msg;
+    el.className = 'status ' + type;
+    el.style.display = 'block';
+    setTimeout(() => el.style.display = 'none', 4000);
+  }
+
+  function loadFromJSON(json) {
+    // json esperado: objeto completo de config/auto_trader.json (ou fragmento)
+    const risco = json.risco || {};
+    cfg.risk_mode = risco.risk_mode || 'combined';
+    cfg.volume_global = risco.volume ?? 1;
+    cfg.stop_global = risco.stop_diario_brl ?? 50.0;
+    cfg.meta_global = risco.meta_diaria_brl ?? 100.0;
+    cfg.symbols = {};
+    SYMBOLS.forEach(sym => {
+      const s = (risco.symbols || {})[sym] || {};
+      cfg.symbols[sym] = {
+        volume: s.volume !== undefined ? s.volume : cfg.volume_global,
+        stop_diario_brl: s.stop_diario_brl !== undefined ? s.stop_diario_brl : cfg.stop_global,
+        meta_diaria_brl: s.meta_diaria_brl !== undefined ? s.meta_diaria_brl : cfg.meta_global
+      };
+    });
+    // Atualizar UI
+    const radio = document.querySelector(`input[name="risk_mode"][value="${cfg.risk_mode}"]`);
+    if (radio) radio.checked = true;
+    document.getElementById('volume_global').value = cfg.volume_global;
+    document.getElementById('stop_global').value = cfg.stop_global;
+    document.getElementById('meta_global').value = cfg.meta_global;
+    renderSymbols();
+  }
+
+  function buildJSON() {
+    collectFromDOM();
+    return {
+      ...defaultBase(),
+      risco: {
+        risk_mode: cfg.risk_mode,
+        volume: cfg.volume_global,
+        stop_diario_brl: cfg.stop_global,
+        meta_diaria_brl: cfg.meta_global,
+        symbols: {
+          'WIN$N': cfg.symbols['WIN$N'] || {...DEFAULTS},
+          'BRL=X': cfg.symbols['BRL=X'] || {...DEFAULTS}
+        }
+      }
+    };
+  }
+
+  function defaultBase() {
+    // Base mínima válida de auto_trader.json (mantém compatibilidade)
+    return {
+      perfil: 'assertivo',
+      modo_execucao: 'mock',
+      fonte_dados: 'csv',
+      csv_path: 'data/WIN$N_M15.csv',
+      csv_path_dolar: 'data/BRL=X_M15.csv',
+      symbol: 'WIN$N',
+      symbols: ['WIN$N', 'BRL=X'],
+      proxy_symbol: '^BVSP',
+      proxy_symbol_dolar: 'BRL=X',
+      ia: {
+        provedor: 'anthropic',
+        modelo: 'claude-sonnet-4-20250514',
+        api_key: '',
+        max_tokens: 300,
+        temperatura: 0.2
+      },
+      loop: {
+        check_segundos: 60,
+        horario_inicio: '09:30',
+        horario_fim: '16:30',
+        dias_semana: [0,1,2,3,4]
+      }
+    };
+  }
+
+  // Wire up
+  document.getElementById('btn-load').addEventListener('click', async () => {
+    try {
+      const res = await fetch('config/auto_trader.json', {cache: 'no-store'});
+      if (!res.ok) throw new Error('Não foi possível carregar config/auto_trader.json');
+      const json = await res.json();
+      loadFromJSON(json);
+      showStatus('Configuração carregada de config/auto_trader.json');
+    } catch (e) {
+      showStatus('Erro ao carregar: ' + e.message, 'err');
+    }
+  });
+
+  document.getElementById('btn-save').addEventListener('click', () => {
+    const obj = buildJSON();
+    const blob = new Blob([JSON.stringify(obj, null, 2)], {type: 'application/json'});
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'auto_trader.json';
+    a.click();
+    URL.revokeObjectURL(url);
+    showStatus('JSON gerado (download). Mova para config/auto_trader.json');
+  });
+
+  // Init
+  renderSymbols();
+})();
+</script>
+</body>
+</html>

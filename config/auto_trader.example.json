@@ -4,8 +4,11 @@
   "modo_execucao": "mock",
   "fonte_dados": "csv",
   "csv_path": "data/WIN$N_M15.csv",
+  "csv_path_dolar": "data/BRL=X_M15.csv",
   "symbol": "WIN$N",
+  "symbols": ["WIN$N", "BRL=X"],
   "proxy_symbol": "^BVSP",
+  "proxy_symbol_dolar": "BRL=X",
   "ia": {
     "provedor": "anthropic",
     "modelo": "claude-sonnet-4-20250514",
@@ -20,8 +23,13 @@
     "dias_semana": [0, 1, 2, 3, 4]
   },
   "risco": {
+    "risk_mode": "isolated",
     "volume": 1,
     "stop_diario_brl": 50.0,
-    "meta_diaria_brl": 100.0
+    "meta_diaria_brl": 100.0,
+    "symbols": {
+      "WIN$N": {"volume": 1, "stop_diario_brl": 50.0, "meta_diaria_brl": 100.0},
+      "BRL=X": {"volume": 1, "stop_diario_brl": 50.0, "meta_diaria_brl": 100.0}
+    }
   }
 }

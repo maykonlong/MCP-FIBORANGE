@@ -71,8 +71,11 @@ CONFIG_PADRAO: dict[str, Any] = {
     "modo_execucao": "mock",
     "fonte_dados": "csv",
     "csv_path": "data/WIN$N_M15.csv",
+    "csv_path_dolar": "data/BRL=X_M15.csv",
     "symbol": "WIN$N",
+    "symbols": ["WIN$N"],
     "proxy_symbol": "^BVSP",
+    "proxy_symbol_dolar": "BRL=X",
     "ia": {
         "provedor": "anthropic",
         "modelo": "claude-sonnet-4-20250514",
@@ -87,9 +90,14 @@ CONFIG_PADRAO: dict[str, Any] = {
         "dias_semana": [0, 1, 2, 3, 4],
     },
     "risco": {
+        "risk_mode": "isolated",      # "isolated" (por símbolo) | "combined" (soma P&L de todos)
         "volume": 1,
         "stop_diario_brl": 50.0,
         "meta_diaria_brl": 100.0,
+        "symbols": {
+            "WIN$N": {"volume": 1, "stop_diario_brl": 50.0, "meta_diaria_brl": 100.0},
+            "BRL=X": {"volume": 1, "stop_diario_brl": 50.0, "meta_diaria_brl": 100.0},
+        },
     },
 }
 
@@ -110,6 +118,10 @@ def carregar_config() -> dict[str, Any]:
             merged["ia"] = {**CONFIG_PADRAO["ia"], **base.get("ia", {})}
             merged["loop"] = {**CONFIG_PADRAO["loop"], **base.get("loop", {})}
             merged["risco"] = {**CONFIG_PADRAO["risco"], **base.get("risco", {})}
+            merged["risco"]["symbols"] = {
+                **CONFIG_PADRAO["risco"]["symbols"],
+                **base.get("risco", {}).get("symbols", {}),
+            }
             return merged
         except Exception as exc:
             print(f"[AVISO] config invalida ({exc}); usando padrao.")
@@ -125,11 +137,77 @@ def salvar_config(cfg: dict[str, Any]) -> None:
 def carregar_estado() -> dict[str, Any]:
     if STATE_JSON.exists():
         try:
-            return json.loads(STATE_JSON.read_text(encoding="utf-8"))
+            est = json.loads(STATE_JSON.read_text(encoding="utf-8"))
+            est.setdefault("pnl_brl_por_simbolo", {})
+            est.setdefault("pnl_pts_por_simbolo", {})
+            est.setdefault("trades_por_simbolo", {})
+            return est
         except Exception:
             pass
     return {"posicao": None, "trades_hoje": 0, "pnl_hoje_pts": 0.0,
+            "pnl_brl_por_simbolo": {}, "pnl_pts_por_simbolo": {},
+            "trades_por_simbolo": {},
             "ultimo_sinal": None, "ultimo_check": None, "iniciado_em": None}
+
+
+# ---------------------------------------------------------------------------
+# Modo de risco: "isolated" (limite por simbolo) x "combined" (soma de todos)
+# ---------------------------------------------------------------------------
+def simbolos_ativos(cfg: dict[str, Any]) -> list[str]:
+    syms = cfg.get("symbols") or [cfg.get("symbol", "WIN$N")]
+    return [str(s) for s in syms if str(s).strip()] or ["WIN$N"]
+
+
+def limites_simbolo(cfg: dict[str, Any], symbol: str) -> dict[str, Any]:
+    """Limites (volume/stop/meta) de um simbolo, com fallback p/ o global."""
+    risco = cfg.get("risco", {})
+    base = {
+        "volume": risco.get("volume", 1),
+        "stop_diario_brl": risco.get("stop_diario_brl", 50.0),
+        "meta_diaria_brl": risco.get("meta_diaria_brl", 100.0),
+    }
+    por_simbolo = (risco.get("symbols") or {}).get(symbol, {})
+    return {**base, **por_simbolo}
+
+
+def pnl_brl_simbolo(estado: dict[str, Any], symbol: str) -> float:
+    por = estado.get("pnl_brl_por_simbolo") or {}
+    if symbol in por:
+        return float(por[symbol])
+    pts = (estado.get("pnl_pts_por_simbolo") or {}).get(symbol)
+    if pts is not None:
+        return float(pts) * TICK_VALUE
+    if len(simbolos_ativos({"symbols": [symbol]})) == 1 and not por:
+        return float(estado.get("pnl_hoje_pts", 0.0)) * TICK_VALUE
+    return 0.0
+
+
+def pnl_brl_total(estado: dict[str, Any]) -> float:
+    por = estado.get("pnl_brl_por_simbolo") or {}
+    if por:
+        return float(sum(float(v) for v in por.values()))
+    return float(estado.get("pnl_hoje_pts", 0.0)) * TICK_VALUE
+
+
+def verificar_limites(cfg: dict[str, Any], estado: dict[str, Any],
+                      symbol: str) -> tuple[bool, str]:
+    """True = bloqueado. isolated: checa so o simbolo; combined: checa a soma."""
+    modo = str(cfg.get("risco", {}).get("risk_mode", "isolated")).lower()
+    if modo == "combined":
+        risco = cfg.get("risco", {})
+        total = pnl_brl_total(estado)
+        if total >= float(risco.get("meta_diaria_brl", 100.0)):
+            return True, f"meta combinada atingida (R$ {total:+.2f})"
+        if total <= -float(risco.get("stop_diario_brl", 50.0)):
+            return True, f"stop combinado atingido (R$ {total:+.2f})"
+        return False, ""
+    lim = limites_simbolo(cfg, symbol)
+    pnl = pnl_brl_simbolo(estado, symbol)
+    if pnl >= float(lim["meta_diaria_brl"]):
+        return True, f"meta de {symbol} atingida (R$ {pnl:+.2f})"
+    if pnl <= -float(lim["stop_diario_brl"]):
+        return True, f"stop de {symbol} atingido (R$ {pnl:+.2f})"
+    return False, ""
 
 
 def salvar_estado(st: dict[str, Any]) -> None:
@@ -387,9 +465,11 @@ def atualizar_dados(cfg: dict[str, Any]) -> list[Any]:
 # ---------------------------------------------------------------------------
 # 4. DETECCAO DE SINAL (mesmas camadas do motor FIBORANGE)
 # ---------------------------------------------------------------------------
-def detectar_sinal(cfg: dict[str, Any], candles: list[Any]) -> dict[str, Any] | None:
-    """Verifica o ultimo candle fechado: sessao, volatilidade, blackout, score,
-    tendencia. Se tudo passar, retorna o sinal (lado, preco, canal, score)."""
+def detectar_sinal(cfg: dict[str, Any], candles: list[Any],
+                   symbol: str = "WIN$N") -> dict[str, Any] | None:
+    """Verifica o ultimo candle fechado para `symbol`: sessao, volatilidade,
+    blackout, score, tendencia. Retorna o sinal (lado, preco, canal, score)
+    ou um dict com 'skip' quando bloqueado."""
     cfg_agent = perfil(cfg.get("perfil", "assertivo"))
     n = len(candles)
     if n < cfg_agent.lookback + 2:
@@ -406,7 +486,7 @@ def detectar_sinal(cfg: dict[str, Any], candles: list[Any]) -> dict[str, Any] | 
     # 1) sessao B3
     ok, desc = hora_ok(t.strftime("%H:%M"))
     if not ok:
-        return {"skip": "sessao", "desc": desc}
+        return {"skip": "sessao", "desc": desc, "symbol": symbol}
 
     # 2) canal (janela anterior ao candle atual)
     window = candles[-cfg_agent.lookback - 1:-1]
@@ -415,36 +495,42 @@ def detectar_sinal(cfg: dict[str, Any], candles: list[Any]) -> dict[str, Any] | 
     size = high - low
     if size < cfg_agent.atr_min or size > cfg_agent.atr_max:
         return {"skip": "volatilidade",
-                "desc": f"canal {size:.0f} pts fora de [{cfg_agent.atr_min}, {cfg_agent.atr_max}]"}
+                "desc": f"canal {size:.0f} pts fora de [{cfg_agent.atr_min}, {cfg_agent.atr_max}]",
+                "symbol": symbol}
 
     # 3) blackout de eventos
     if cfg_agent.blackout_horas > 0:
         ev = em_blackout(t, load_eventos(), cfg_agent.blackout_horas)
         if ev:
-            return {"skip": "blackout", "desc": ev}
+            return {"skip": "blackout", "desc": ev, "symbol": symbol}
 
     # 4) rompimento + score
     side = "BUY" if c.close > high else "SELL" if c.close < low else None
     if side is None:
-        return {"skip": "score", "desc": "sem rompimento do canal"}
+        return {"skip": "score", "desc": "sem rompimento do canal", "symbol": symbol}
     sc = score_gatilho(c, size)
     if sc < cfg_agent.min_score:
-        return {"skip": "score", "desc": f"score {sc:.2f} < {cfg_agent.min_score}"}
+        return {"skip": "score", "desc": f"score {sc:.2f} < {cfg_agent.min_score}",
+                "symbol": symbol}
 
     # 5) tendencia do dia (filtro)
     if cfg_agent.filtro_tendencia:
         media = sum(x.close for x in window) / len(window)
         if side == "BUY" and c.close <= media:
-            return {"skip": "tendencia", "desc": "rompimento contra a tendencia"}
+            return {"skip": "tendencia", "desc": "rompimento contra a tendencia",
+                    "symbol": symbol}
         if side == "SELL" and c.close >= media:
-            return {"skip": "tendencia", "desc": "rompimento contra a tendencia"}
+            return {"skip": "tendencia", "desc": "rompimento contra a tendencia",
+                    "symbol": symbol}
 
     # R = risco do trade (capado pelo orcamento diario)
-    vol = max(1, int(cfg.get("risco", {}).get("volume", 1)))
+    lim = limites_simbolo(cfg, symbol)
+    vol = max(1, int(lim["volume"]))
     R = min(cfg_agent.stop_pct * size, cfg_agent.stop_diario / vol)
     stop = c.close - R if side == "BUY" else c.close + R
     t1 = c.close + cfg_agent.fib_alvo * R if side == "BUY" else c.close - cfg_agent.fib_alvo * R
     return {
+        "symbol": symbol,
         "gatilho": c.time,
         "lado": side,
         "preco": c.close,
@@ -462,7 +548,9 @@ def detectar_sinal(cfg: dict[str, Any], candles: list[Any]) -> dict[str, Any] | 
 # ---------------------------------------------------------------------------
 def abrir_posicao(cfg: dict[str, Any], sinal: dict[str, Any],
                   diretivas: dict[str, Any]) -> bool:
-    vol = max(1, int(cfg.get("risco", {}).get("volume", 1)))
+    symbol = sinal.get("symbol", "WIN$N")
+    lim = limites_simbolo(cfg, symbol)
+    vol = max(1, int(lim["volume"]))
     try:
         vol = max(1, int(vol * float(diretivas.get("fator_volume", 1.0))))
     except Exception:
@@ -474,9 +562,10 @@ def abrir_posicao(cfg: dict[str, Any], sinal: dict[str, Any],
         "tp": sinal["alvo1"],
     })
     if isinstance(resp, dict) and resp.get("retcode") == 10009:
-        log(f"[EXEC] {resp['side']} {resp['volume']}x WIN$N @ {resp['filled_price']} "
+        log(f"[EXEC] {resp['side']} {resp['volume']}x {symbol} @ {resp['filled_price']} "
             f"(sl {resp['sl']}, tp {resp['tp']}, ticket {resp['ticket']})")
         memo("entrada", {
+            "symbol": symbol,
             "gatilho": sinal["gatilho"], "lado": sinal["lado"],
             "preco": resp["filled_price"], "score": sinal.get("score"),
             "canal": sinal.get("canal"), "stop": resp.get("sl"),
@@ -530,11 +619,21 @@ def gerenciar_posicao(cfg: dict[str, Any], candles: list[Any],
             if isinstance(resp, dict) and resp.get("closed_price") is not None:
                 pts = float(resp.get("pl_points", 0))
                 brl = float(resp.get("pl_brl", 0))
+                symbol = p.get("symbol", "WIN$N")
+                # atualizar P&L acumulado do dia e por símbolo
                 estado["pnl_hoje_pts"] = estado.get("pnl_hoje_pts", 0.0) + pts
+                estado.setdefault("pnl_brl_por_simbolo", {})[symbol] = \
+                    (estado.get("pnl_brl_por_simbolo", {}) or {}).get(symbol, 0.0) + brl
+                estado.setdefault("pnl_pts_por_simbolo", {})[symbol] = \
+                    (estado.get("pnl_pts_por_simbolo", {}) or {}).get(symbol, 0.0) + pts
                 estado["trades_hoje"] = estado.get("trades_hoje", 0) + 1
                 log(f"[FECHO] ticket {p.get('ticket')} {motivo} | "
                     f"{pts:+.1f} pts (R$ {brl:+.2f}) | saldo R$ {resp.get('balance')}")
+                # também atualizar trades_por_simbolo
+                estado.setdefault("trades_por_simbolo", {})[symbol] = \
+                    (estado.get("trades_por_simbolo", {}) or {}).get(symbol, 0) + 1
                 memo("saida", {"ticket": p.get("ticket"), "motivo": motivo,
+                               "symbol": symbol,
                                "pts": pts, "brl": brl}, diretivas)
             else:
                 log(f"[FECHO] erro ao fechar {p.get('ticket')}: {resp}")
@@ -571,47 +670,49 @@ def _ciclo(cfg: dict[str, Any], estado: dict[str, Any]) -> None:
     # 1) gerencia posicao ja aberta (mesmo sem sinal novo)
     gerenciar_posicao(cfg, candles, diretivas, estado)
 
-    # 2) circuit breakers diarios (meta/stop)
-    pnl_brl = estado.get("pnl_hoje_pts", 0.0) * TICK_VALUE
-    risco = cfg.get("risco", {})
-    if pnl_brl >= float(risco.get("meta_diaria_brl", 100.0)):
-        log("[VIGILANTE] Meta diaria atingida. Sem novas entradas.")
-        return
-    if pnl_brl <= -float(risco.get("stop_diario_brl", 50.0)):
-        log("[VIGILANTE] Stop diario atingido. Sem novas entradas.")
-        return
+    # 2) circuit breakers diarios (meta/stop) - respeitando risk_mode
+    for symbol in simbolos_ativos(cfg):
+        bloqueado, motivo = verificar_limites(cfg, estado, symbol)
+        if bloqueado:
+            log(f"[VIGILANTE] {motivo} ({symbol}). Sem novas entradas neste símbolo.")
+            continue
+        # 3) detecta sinal no ultimo candle fechado
+        sinal = detectar_sinal(cfg, candles, symbol)
+        if sinal is None:
+            continue
+        if "skip" in sinal:
+            estado["ultimo_sinal"] = {"ts": datetime.now().strftime("%H:%M"),
+                                      "skip": sinal.get("skip"),
+                                      "desc": sinal.get("desc"),
+                                      "symbol": symbol}
+            log(f"[VIGILANTE] Filtro '{sinal.get('skip')}' ({symbol}): {sinal.get('desc')}")
+            continue
+        estado["ultimo_sinal"] = sinal
 
-    # 3) detecta sinal no ultimo candle fechado
-    sinal = detectar_sinal(cfg, candles)
-    if sinal is None:
-        return
-    if "skip" in sinal:
-        estado["ultimo_sinal"] = {"ts": datetime.now().strftime("%H:%M"),
-                                  "skip": sinal.get("skip"),
-                                  "desc": sinal.get("desc")}
-        log(f"[VIGILANTE] Filtro '{sinal.get('skip')}': {sinal.get('desc')}")
-        return
-    estado["ultimo_sinal"] = sinal
+        # 4) se ja existe posicao neste simbolo, aguarda o fechamento
+        abertas = _t_get_positions({})
+        if any(p.get("symbol") == symbol for p in abertas):
+            log(f"[VIGILANTE] Ja existe posicao aberta em {symbol}. Aguardando fechamento.")
+            continue
 
-    # 4) se ja existe posicao, aguarda o fechamento (position sizing = 1)
-    if _t_get_positions({}):
-        log("[VIGILANTE] Ja existe posicao aberta. Aguardando fechamento.")
-        return
+        # 5) consulta IA e respeita as diretivas
+        contexto = {
+            "perfil": cfg.get("perfil"), "fonte_dados": cfg.get("fonte_dados"),
+            "risk_mode": cfg.get("risco", {}).get("risk_mode", "isolated"),
+            "sinal": sinal, "pnl_hoje_pts": estado.get("pnl_hoje_pts", 0.0),
+            "pnl_brl": pnl_brl_total(estado),
+            "pnl_brl_simbolo": pnl_brl_simbolo(estado, symbol),
+            "trades_hoje": estado.get("trades_hoje", 0),
+            "trades_simbolo": (estado.get("trades_por_simbolo", {}) or {}).get(symbol),
+        }
+        dirs = consultar_ia(cfg, contexto)
+        if not _respeitar_diretivas(dirs, sinal, estado):
+            continue
 
-    # 5) consulta IA e respeita as diretivas
-    contexto = {
-        "perfil": cfg.get("perfil"), "fonte_dados": cfg.get("fonte_dados"),
-        "sinal": sinal, "pnl_hoje_pts": estado.get("pnl_hoje_pts", 0.0),
-        "trades_hoje": estado.get("trades_hoje", 0),
-    }
-    dirs = consultar_ia(cfg, contexto)
-    if not _respeitar_diretivas(dirs, sinal, estado):
-        return
-
-    # 6) abre a posicao no mock
-    if abrir_posicao(cfg, sinal, dirs):
-        log(f"[VIGILANTE] Posicao aberta: {sinal['lado']} @ {sinal['preco']} | "
-            f"score {sinal.get('score')} | R {sinal.get('R')} pts")
+        # 6) abre a posicao no mock
+        if abrir_posicao(cfg, sinal, dirs):
+            log(f"[VIGILANTE] Posicao aberta: {symbol} {sinal['lado']} @ {sinal['preco']} | "
+                f"score {sinal.get('score')} | R {sinal.get('R')} pts")
 
 
 def run_vigilante() -> int:
@@ -676,6 +777,8 @@ def status() -> int:
     print("Perfil:", cfg.get("perfil"))
     print("Modo execucao:", cfg.get("modo_execucao"),
           "| Fonte dados:", cfg.get("fonte_dados"))
+    print("Símbolos ativos:", simbolos_ativos(cfg))
+    print("Risk mode:", cfg.get("risco", {}).get("risk_mode", "isolated"))
     ia = cfg.get("ia", {})
     print("IA:", ia.get("provedor"), ia.get("modelo"),
           "| token:", "CONFIGURADO" if (ia.get("api_key") or "").strip() else "NAO configurado")
@@ -683,8 +786,9 @@ def status() -> int:
     print("Janela:", loop.get("horario_inicio"), "-", loop.get("horario_fim"),
           "| check:", loop.get("check_segundos"), "s | dias:", loop.get("dias_semana"))
     r = cfg.get("risco", {})
-    print("Risco: vol", r.get("volume"), "| stop diario R$", r.get("stop_diario_brl"),
+    print("Risco global: vol", r.get("volume"), "| stop diario R$", r.get("stop_diario_brl"),
           "| meta R$", r.get("meta_diaria_brl"))
+    print("Risco por símbolo:", r.get("symbols", {}))
 
     est = carregar_estado()
     pnl_pts = est.get("pnl_hoje_pts", 0.0)
@@ -692,7 +796,11 @@ def status() -> int:
     print("  iniciado_em:", est.get("iniciado_em"))
     print("  ultimo_check:", est.get("ultimo_check"))
     print(f"  PnL hoje: {pnl_pts:+.1f} pts (R$ {pnl_pts * TICK_VALUE:+.2f})")
+    for sym, brl in (est.get("pnl_brl_por_simbolo") or {}).items():
+        print(f"    {sym}: R$ {brl:+.2f}")
     print("  trades hoje:", est.get("trades_hoje"))
+    for sym, n in (est.get("trades_por_simbolo") or {}).items():
+        print(f"    {sym}: {n}")
     print("  ultimo_sinal:", est.get("ultimo_sinal"))
     print("\nDiretivas IA atuais:", carregar_diretivas())
     pos = _t_get_positions({})
@@ -716,6 +824,8 @@ def selftest() -> int:
     print("=== SELFTEST - Sistema Autonomo FIBORANGE ===")
     cfg = carregar_config()
     print("[1] Config carregada. Perfil:", cfg.get("perfil"))
+    print("    Símbolos:", simbolos_ativos(cfg))
+    print("    Risk mode:", cfg.get("risco", {}).get("risk_mode", "isolated"))
 
     try:
         import mock_fiborange_mcp, agent_fiborange, ia_supervisor  # noqa: F401
@@ -728,8 +838,10 @@ def selftest() -> int:
     print(f"[3] Dados carregados: {len(candles)} candles "
           f"(ultimo: {candles[-1].time})")
 
-    sinal = detectar_sinal(cfg, candles)
-    print("[4] detectar_sinal ->", sinal)
+    # Teste detectar_sinal para cada simbolo
+    for sym in simbolos_ativos(cfg):
+        sinal = detectar_sinal(cfg, candles, sym)
+        print(f"[4] detectar_sinal({sym}) -> {sinal}")
 
     api = (cfg.get("ia", {}).get("api_key") or "").strip()
     if api:
