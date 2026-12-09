@@ -2,219 +2,327 @@
 <html lang="pt-BR">
 <head>
 <meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Configuração FIBORANGE</title>
 <style>
-body {font-family: Arial, sans-serif; max-width: 900px; margin: 2rem auto; padding: 0 1rem; line-height: 1.5;}
-h1 {text-align: center; color: #333;}
-.card {border: 1px solid #ddd; border-radius: 6px; padding: 1rem; margin-bottom: 1rem; background: #fafafa;}
-label {display: block; margin: 0.5rem 0; font-weight: bold;}
-input[type=number], input[type=text] {width: 120px; padding: 0.4rem; box-sizing: border-box;}
-button {padding: 0.5rem 1rem; margin: 0.2rem; cursor: pointer; border: none; border-radius: 4px;}
-.btn-primary {background: #2d5a2d; color: white;}
-.btn-secondary {background: #555; color: white;}
-.btn-small {padding: 0.3rem 0.6rem; font-size: 0.8rem;}
-.status {padding: 0.5rem; margin: 1rem 0; border-radius: 4px; display: none; font-weight: bold;}
-.status.ok {background: #d4edda; color: #155724;}
-.status.err {background: #f8d7da; color: #721c24;}
-.row {display: flex; flex-wrap: wrap; gap: 1rem; align-items: center;}
+:root{--bg:#0f1419;--card:#1a212b;--card2:#212b38;--bd:#2d3a4a;--tx:#e6edf3;--mu:#8b98a9;--ac:#2ea043;--ac2:#3fb950;--info:#58a6ff;--warn:#d29922;--danger:#f85149;--rad:10px}
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,-apple-system,'Segoe UI',Inter,Arial,sans-serif;background:radial-gradient(1200px 600px at 20% -10%,#1b2a3d 0,var(--bg) 55%);color:var(--tx);min-height:100vh;padding:26px 16px 64px}
+.wrap{max-width:900px;margin:0 auto}
+header{text-align:center;margin-bottom:18px}
+header .logo{font-size:2rem;font-weight:800;letter-spacing:.5px}
+header .logo span{color:var(--ac2)}
+header p{color:var(--mu);margin:6px 0 0;font-size:.92rem}
+.status{padding:10px 14px;border-radius:8px;margin-bottom:16px;font-weight:600;font-size:.9rem;display:none}
+.status.ok{display:block;background:rgba(46,160,67,.15);color:#7ee787;border:1px solid rgba(46,160,67,.4)}
+.status.err{display:block;background:rgba(248,81,73,.12);color:#ffa198;border:1px solid rgba(248,81,73,.4)}
+.card{background:linear-gradient(180deg,var(--card2),var(--card));border:1px solid var(--bd);border-radius:var(--rad);padding:18px 20px;margin-bottom:14px;box-shadow:0 8px 24px rgba(0,0,0,.35)}
+.card h2{margin:0 0 4px;font-size:1rem;display:flex;align-items:center;gap:8px}
+.card h2 .tag{font-size:.72rem;font-weight:700;padding:2px 8px;border-radius:999px;background:#21262d;color:var(--info);border:1px solid var(--bd)}
+.card .hint{color:var(--mu);font-size:.82rem;margin:0 0 14px;line-height:1.5}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:11px}
+.field label{display:block;font-size:.78rem;color:var(--mu);margin-bottom:6px;font-weight:600;text-transform:uppercase;letter-spacing:.3px}
+.field input,.field select,.field textarea{width:100%;padding:9px 11px;border-radius:7px;border:1px solid var(--bd);background:#0d1117;color:var(--tx);font-size:.95rem;outline:none}
+.field input:focus,.field select:focus{border-color:var(--ac2);box-shadow:0 0 0 3px rgba(63,185,80,.2)}
+.field input[type=color]{height:34px;padding:0;border:none;background:none;cursor:pointer}
+.modes{display:grid;grid-template-columns:1fr 1fr;gap:11px}
+@media(max-width:640px){.modes{grid-template-columns:1fr}}
+.mode{border:2px solid var(--bd);border-radius:var(--rad);padding:13px;cursor:pointer;background:#0d1117;transition:border-color .15s,background .15s}
+.mode:hover{border-color:#3f5468}
+.mode.sel{border-color:var(--ac2);background:rgba(46,160,67,.12)}
+.mode input{display:none}
+.mode .t{font-weight:700;font-size:.95rem;display:block;margin-bottom:3px}
+.mode .d{color:var(--mu);font-size:.82rem;line-height:1.4;display:block}
+.mode .badge{display:inline-block;margin-top:7px;font-size:.68rem;font-weight:700;padding:2px 8px;border-radius:999px;background:#21262d;color:var(--mu);border:1px solid var(--bd)}
+.mode.sel .badge{background:var(--ac);color:#fff;border-color:var(--ac)}
+.sym{border:1px solid var(--bd);border-radius:var(--rad);padding:14px;background:#0d1117;margin-bottom:11px}
+.sym-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}
+.sym-head .name{font-size:1.05rem;font-weight:800}
+.pill{font-size:.68rem;font-weight:700;padding:2px 9px;border-radius:999px;background:rgba(88,166,255,.15);color:var(--info);border:1px solid rgba(88,166,255,.35)}
+.actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+button{border:0;border-radius:8px;padding:10px 18px;font-size:.95rem;font-weight:700;cursor:pointer;transition:transform .1s,opacity .15s}
+button:active{transform:scale(.98)}
+.btn-primary{background:var(--ac);color:#fff}
+.btn-primary:hover{background:var(--ac2)}
+.btn-start{background:var(--ac2);color:#fff;font-size:1rem;padding:12px 22px}
+.btn-stop{background:var(--danger);color:#fff}
+.btn-stop:hover{opacity:.9}
+.btn-ghost{background:transparent;color:var(--info);border:1px solid var(--bd)}
+.btn-ghost:hover{border-color:var(--info)}
+.btn-small{padding:6px 12px;font-size:.85rem}
+.notice{font-size:.8rem;color:var(--mu);line-height:1.55;margin-top:10px}
+.notice code{background:#21262d;padding:1px 6px;border-radius:5px;color:var(--tx);border:1px solid var(--bd)}
+.preview{margin-top:10px;padding:10px;border-radius:7px;background:#0d1117;border:1px dashed var(--bd);font-size:.78rem;white-space:pre-wrap;overflow:auto;max-height:150px;color:#a5b1bf}
+.flex-center{display:flex;justify-content:center;gap:10px;margin-bottom:4px}
+.days{display:flex;flex-wrap:wrap;gap:7px}
+.day{flex:1 1 auto;padding:7px;border:1px solid var(--bd);border-radius:7px;cursor:pointer;background:#0d1117;text-align:center;font-size:.8rem}
+.day.sel{border-color:var(--ac2);background:rgba(46,160,67,.12)}
+.tip{position:relative;color:var(--mu);font-size:.75rem;margin-left:4px;cursor:help}
+.tip::after{content:'?';display:inline-block;margin-left:2px;color:var(--info);font-weight:700}
+.tip .tip-text{display:none;position:absolute;left:0;top:120%;background:#0d1117;color:var(--tx);padding:8px 10px;border-radius:8px;border:1px solid var(--bd);font-size:.8rem;white-space:normal;z-index:10;max-width:260px;box-shadow:0 8px 24px rgba(0,0,0,.5)}
+.tip:hover .tip-text{display:block}
+footer{text-align:center;color:var(--mu);font-size:.75rem;margin-top:12px}
 </style>
 </head>
 <body>
-<h1>Configuração FIBORANGE</h1>
-
-<div class="card">
-  <h3>Modo de Risco (ganho/perda)</h3>
-  <label><input type="radio" name="risk_mode" value="isolated"> Isolado (limite por símbolo)</label>
-  <label><input type="radio" name="risk_mode" value="combined" checked> Combinado (soma P&L de todos os símbolos)</label>
-  <p style="font-size:0.85em; margin:0.5rem 0;">
-    isolated: cada símbolo tem seu próprio stop/diário (stop_diario_brl, meta_diaria_brl).
-    combined: todos os símbolos somam P&L e o limite combinado (stop_diario_brl, meta_diaria_brl) é o mesmo para todos.
-  </p>
+<div class="wrap">
+  <header>
+    <div class="logo">FIBORANGE<span>.</span>CONFIG</div>
+    <p>Painel dinâmico — Geral · IA · Supervisão · Risco · Loop · MCP</p>
+  </header>
+  <div id="status" class="status"></div>
+  <section class="card">
+    <h2>Geral <span class="tag">perfil/modo/fonte</span></h2>
+    <p class="hint">Configurações base do vigilante.</p>
+    <div class="grid2">
+      <div class="field"><label>Perfil <span class="tip"><span class="tip-text">Perfis de risco definem os parâmetros internos do agente (lookback, ATR min/max, score mínimo, alvos Fibonacci, trailing, etc).<br><b>Conservador (55%)</b> = stop curto, alvos rápidos, menor risco.<br><b>Moderado (50%)</b> = equilíbrio entre conservador e assertivo.<br><b>Assertivo (45%)</b> = alvos longos, trailing folgado, mais risco.<br><b>Agressivo</b> = alvos estendidos, risco maior.<br><b>Personalizado</b> = usar valores padrão do CONFIG_PADRAO.</span></span></label><select id="perfil" data-path="perfil"><option value="conservador_55">Conservador (55%)</option><option value="moderado">Moderado (50%)</option><option value="equilibrado_50" selected>Equilibrado (50%)</option><option value="assertivo_45" selected>Assertivo (45%)</option><option value="agressivo">Agressivo</option><option value="custom">Personalizado</option></select></div>
+      <div class="field"><label>Modo execução <span class="tip"><span class="tip-text">Como o sistema vai operar: <b>Mock</b> = simulação demo sem conexão real; <b>MT5</b> = corretora MetaTrader 5 (futuro); <b>Live</b> = execução real via API (cuidado com risco de perda).</span></span></label><select id="modo_execucao" data-path="modo_execucao"><option value="mock">Mock (demo)</option><option value="mt5">MT5 (MetaTrader 5)</option><option value="live" selected>Live (API real — B3/Corretora)</option><option value="binance">Binance (Futuros cripto)</option><option value="deribit">Deribit (Opções Bitcoin)</option><option value="kraken">Kraken (Futuros)</option><option value="currencycom">Currency.com</option></select></div>
+      <div class="field"><label>Fonte de dados <span class="tip"><span class="tip-text">De onde vem o preço: <b>CSV local</b> = arquivo histórico; <b>Yahoo Finance</b> = download online (ao vivo/à vista); <b>Sintético</b> = gerado com seed fixa; <b>Ao vivo</b> = stream em tempo real (requer conexão e gateway); <b>API</b> = via provedor próprio.</span></span></label><select id="fonte_dados" data-path="fonte_dados"><option value="csv">CSV local</option><option value="yahoo">Yahoo Finance</option><option value="sintetico">Sintético</option><option value="ao_vivo" selected>Ao vivo (stream)</option><option value="api">API própria</option></select></div>
+      <div class="field"><label>CSV WIN$N</label><input type="text" id="csv_path" data-path="csv_path" placeholder="data/WIN$N_M15.csv"></div>
+      <div class="field"><label>CSV BRL=X</label><input type="text" id="csv_path_dolar" data-path="csv_path_dolar" placeholder="data/BRL=X_M15.csv"></div>
+      <div class="field"><label>Proxy WIN</label><input type="text" id="proxy_symbol" data-path="proxy_symbol" placeholder="^BVSP"></div>
+      <div class="field"><label>Proxy Dólar</label><input type="text" id="proxy_symbol_dolar" data-path="proxy_symbol_dolar" placeholder="BRL=X"></div>
+      <div class="field"><label>Símbolos ativos</label><div class="flex-center"><label style="display:flex;align-items:center;gap:6px;font-size:.85rem"><input type="checkbox" value="WIN$N" checked data-path="symbols"> WIN$N</label><label style="display:flex;align-items:center;gap:6px;font-size:.85rem"><input type="checkbox" value="BRL=X" checked data-path="symbols"> BRL=X</label></div></div>
+    </div>
+  </section>
+  <section class="card">
+    <h2>IA Supervisora (API real) <span class="tag">anthropic/openai</span></h2>
+    <p class="hint">Chave da API e parâmetros da IA que autoriza/ajusta operações.</p>
+    <div class="grid2">
+      <div class="field"><label>Provedor <span class="tip"><span class="tip-text">Provedor da IA Supervisora: <b>Anthropic</b> (Claude); <b>OpenAI</b> (GPT); <b>OpenRouter</b> = gateway multi-modelo (gratuito com limites); <b>DeepSeek</b> (open-source, gratuito via API); <b>Gemini</b> (Google); <b>Cohere</b>; <b>Nenhum</b> = usa apenas diretivas manuais (config/ia_supervisor.json).</span></span></label><select id="ia_provedor" data-path="ia.provedor"><option value="anthropic">Anthropic (Claude)</option><option value="openai" selected>OpenAI (GPT)</option><option value="openrouter" selected>OpenRouter (multi-modelo)</option><option value="deepseek">DeepSeek</option><option value="gemini">Google Gemini</option><option value="cohere">Cohere</option><option value="nenhum">Nenhum (manual)</option></select></div>
+      <div class="field"><label>Modelo <span class="tip"><span class="tip-text">Lista de modelos disponíveis para o provedor escolhido. Se houver token, pode ser carregada via API (botão "Carregar modelos").</span></span></label><select id="ia_modelo" data-path="ia.modelo"><option value="claude-sonnet-4-20250514" selected>Anthropic: claude-sonnet-4-20250514</option></select><button class="btn-ghost btn-small" id="carregar-modelos">Carregar modelos</button></div>
+      <div class="field"><label>URL da API <span class="tip"><span class="tip-text">Opcional para provedores que usam endpoint próprio (openai, openrouter, deepseek, gemini, cohere). Deixe vazio para usar o padrão do provedor.</span></span></label><input type="text" id="ia_url" data-path="ia.url" placeholder="https://api.openai.com/v1 (vazio = padrão)"></div>
+      <div class="field"><label>API Key</label><input type="password" id="ia_api_key" data-path="ia.api_key" placeholder="sk-..."></div>
+      <div class="field"><label>Max tokens</label><input type="number" id="ia_max_tokens" data-path="ia.max_tokens" min="50" max="4096" step="50" value="300"></div>
+      <div class="field"><label>Temperatura</label><input type="number" id="ia_temperatura" data-path="ia.temperatura" min="0" max="1" step="0.05" value="0.2"></div>
+    </div>
+  </section>
+  <section class="card">
+    <h2>Supervisão (diretivas da IA) <span class="tag">config/ia_supervisor.json</span></h2>
+    <p class="hint">O agente lê este arquivo a cada ciclo. Pausa, veta direção, limita trades, reduz volume.</p>
+    <div class="grid2">
+      <div class="field"><label>Modo</label><select id="sup_modo" data-path="sup.modo"><option value="ativo" selected>Ativo</option><option value="pausado">Pausado</option><option value="conservador">Conservador</option></select></div>
+      <div class="field"><label>Vetar direção</label><div class="flex-center"><label style="display:flex;align-items:center;gap:5px;font-size:.85rem"><input type="checkbox" value="BUY" data-path="sup.vetar_direcao"> BUY</label><label style="display:flex;align-items:center;gap:5px;font-size:.85rem"><input type="checkbox" value="SELL" data-path="sup.vetar_direcao"> SELL</label></div></div>
+      <div class="field"><label>Máx trades/dia</label><input type="number" id="sup_max_trades" data-path="sup.max_trades_dia" min="1" max="999" value="99"></div>
+      <div class="field"><label>Fator volume</label><input type="number" id="sup_fator_volume" data-path="sup.fator_volume" min="0.1" max="3" step="0.1" value="1.0"></div>
+      <div class="field" style="grid-column:1/-1"><label>Observações</label><textarea id="sup_obs" data-path="sup.observacoes" rows="2" placeholder="Ex.: Payroll as 09:30 — aguardar estabilizar."></textarea></div>
+    </div>
+  </section>
+  <section class="card">
+    <h2>Risco (limites diários) <span class="tag">isolated/combined</span></h2>
+    <p class="hint">Isolado = cada símbolo tem stop/meta próprios. Combinado = soma P&L de todos os símbolos e usa limites globais.</p>
+    <div class="modes" id="risk-group">
+      <label class="mode" data-value="isolated"><input type="radio" name="risk_mode" value="isolated"><span class="t">Isolado</span><span class="d">Cada símbolo com limites próprios.</span><span class="badge">Padrão</span></label>
+      <label class="mode" data-value="combined"><input type="radio" name="risk_mode" value="combined"><span class="t">Combinado</span><span class="d">Soma P&L de WIN$N + BRL=X.</span><span class="badge">Soma total</span></label>
+    </div>
+    <div class="grid2" style="margin-top:12px">
+      <div class="field"><label>Volume global</label><input type="number" id="vol_global" min="1" step="1" value="1" data-path="risco.volume"></div>
+      <div class="field"><label>Stop diário global (R$)</label><input type="number" id="stop_global" min="0" step="0.01" value="50.0" data-path="risco.stop_diario_brl"></div>
+      <div class="field"><label>Meta diária global (R$)</label><input type="number" id="meta_global" min="0" step="0.01" value="100.0" data-path="risco.meta_diaria_brl"></div>
+    </div>
+    <h3 style="font-size:.9rem;margin:14px 0 6px;color:var(--mu)">Limites por símbolo</h3>
+    <div id="symbols-container"></div>
+  </section>
+  <section class="card">
+    <h2>Loop / Horário <span class="tag">vigilante</span></h2>
+    <p class="hint">Janela de operação da B3, dias da semana e intervalo de checagem.</p>
+    <div class="grid2">
+      <div class="field"><label>Check a cada (s)</label><input type="number" id="loop_check" min="5" step="1" value="60" data-path="loop.check_segundos"></div>
+      <div class="field"><label>Início</label><input type="time" id="loop_ini" value="09:30" data-path="loop.horario_inicio"></div>
+      <div class="field"><label>Fim</label><input type="time" id="loop_fim" value="16:30" data-path="loop.horario_fim"></div>
+    </div>
+    <div class="field" style="margin-top:8px"><label>Dias da semana</label>
+      <div class="days" id="days-container"></div>
+    </div>
+  </section>
+  <section class="card">
+    <h2>MCP (Mock FIBORANGE) <span class="tag">stdio / JSON-RPC 2.0</span></h2>
+    <p class="hint">Servidor MCP (Model Context Protocol) que expõe as tools do projeto (candles, conta, posições, ordens, canal FIBORANGE). Não requer configuração extra — basta rodar o mock.</p>
+    <div class="grid2" style="font-size:.85rem;line-height:1.7;color:var(--mu)">
+      <div><strong>Tools:</strong><br>get_candles • get_account_info • get_positions • send_order • close_position • calculate_fiborange_channel • reset_simulation</div>
+      <div><strong>Comandos (em <code>scripts/</code>):</strong><br>Servidor: <code>python mock_fiborange_mcp.py</code><br>Teste: <code>python mock_fiborange_mcp.py --selftest</code><br>Cliente: <code>python mock_fiborange_mcp.py --client</code></div>
+    </div>
+    <p class="notice" style="margin-top:10px">Para usar com uma IA, configure o cliente MCP apontando para <code>python mock_fiborange_mcp.py</code> (stdio, sem porta).</p>
+  </section>
+  <section class="card">
+    <h2>Ações</h2>
+    <div class="actions">
+      <button class="btn-primary" id="btn-load">Carregar config/auto_trader.json</button>
+      <button class="btn-primary" id="btn-save">Salvar auto_trader.json (download)</button>
+      <button class="btn-start" id="btn-start">▶ Iniciar vigilante</button>
+      <button class="btn-stop btn-small" id="btn-stop">■ Parar</button>
+      <button class="btn-ghost btn-small" id="btn-preview">Pré-visualizar JSON</button>
+    </div>
+    <p class="notice">Dica: sirva com <code>python -m http.server</code> na pasta do projeto e abra <code>http://localhost:8000/config.html</code>. <strong>Iniciar/Parar</strong> abrem páginas auxiliares em <code>scripts/</code> que lançam o processo no terminal.</p>
+  </section>
+  <footer>FIBORANGE — <a href="https://github.com/maykonlong/MCP-FIBORANGE" style="color:var(--info)" target="_blank">github.com/maykonlong/MCP-FIBORANGE</a></footer>
 </div>
-
-<div class="card">
-  <h3>Configurações por Símbolo</h3>
-  <div id="symbols-container"></div>
-</div>
-
-<div class="card">
-  <h3>Limites Globais (usados no modo combinado)</h3>
-  <label>Volume global: <input type="number" id="volume_global" min="1" step="1" value="1"></label>
-  <label>Stop diário global (R$): <input type="number" id="stop_global" min="0" step="0.01" value="50.0"></label>
-  <label>Meta diária global (R$): <input type="number" id="meta_global" min="0" step="0.01" value="100.0"></label>
-</div>
-
-<div class="card">
-  <h3>Carregar / Salvar Configuração</h3>
-  <button class="btn btn-secondary" id="btn-load">Carregar config/auto_trader.json</button>
-  <button class="btn btn-primary" id="btn-save">Salvar config/auto_trader.json (download)</button>
-  <p style="font-size:0.8em; margin-top:0.5rem;">
-    Dica: abra este arquivo diretamente no browser (file://) ou sirva com
-    <code>python -m http.server</code> na pasta do projeto.
-  </p>
-</div>
-
-<div id="status" class="status ok" style="display:none;"></div>
 
 <script>
-(function() {
-  const SYMBOLS = ['WIN$N', 'BRL=X'];
-  const DEFAULTS = {
-    volume: 1,
-    stop_diario_brl: 50.0,
-    meta_diaria_brl: 100.0
-  };
-  let cfg = {
-    risk_mode: 'combined',
-    symbols: {},
-    volume_global: 1,
-    stop_global: 50.0,
-    meta_global: 100.0
-  };
-
-  function renderSymbols() {
-    const container = document.getElementById('symbols-container');
-    container.innerHTML = '';
-    SYMBOLS.forEach((sym, idx) => {
-      const row = document.createElement('div');
-      row.className = 'row';
-      const cur = cfg.symbols[sym] || {...DEFAULTS};
-      row.innerHTML = `
-        <label>${sym}</label>
-        <label>Volume: <input type="number" min="1" step="1" value="${cur.volume}" data-field="volume" data-sym="${sym}"></label>
-        <label>Stop (R$): <input type="number" min="0" step="0.01" value="${cur.stop_diario_brl}" data-field="stop_diario_brl" data-sym="${sym}"></label>
-        <label>Meta (R$): <input type="number" min="0" step="0.01" value="${cur.meta_diaria_brl}" data-field="meta_diaria_brl" data-sym="${sym}"></label>
-      `;
-      container.appendChild(row);
-    });
+(function(){
+const $=id=>document.getElementById(id);
+const DAY_NAMES=['Seg','Ter','Qua','Qui','Sex','Sáb','Dom'];
+let selDays=new Set([0,1,2,3,4]);
+const SYMBOLS=['WIN$N','BRL=X'];
+const DEFAULTS={volume:1,stop_diario_brl:50.0,meta_diaria_brl:100.0};
+let state={perfil:'equilibrado_50',modo_execucao:'live',fonte_dados:'ao_vivo',csv_path:'data/WIN$N_M15.csv',csv_path_dolar:'data/BRL=X_M15.csv',proxy_symbol:'^BVSP',proxy_symbol_dolar:'BRL=X',symbols:['WIN$N','BRL=X'],ia:{provedor:'openrouter',modelo:'openrouter/gpt-4o',api_key:'',url:'https://openrouter.ai/api/v1',max_tokens:300,temperatura:0.2},sup:{modo:'ativo',vetar_direcao:[],max_trades_dia:99,fator_volume:1.0,observacoes:''},risco:{risk_mode:'isolated',volume:1,stop_diario_brl:50.0,meta_diaria_brl:100.0,symbols:{'WIN$N':{...DEFAULTS},'BRL=X':{...DEFAULTS}}},loop:{check_segundos:60,horario_inicio:'09:30',horario_fim:'16:30',dias_semana:[0,1,2,3,4]}};
+function show(msg,ok=true){const el=$('status');el.className='status '+(ok?'ok':'err');el.textContent=msg;clearTimeout(show._t);show._t=setTimeout(()=>el.className='status',4000);}
+function renderSymbols(){const box=$('symbols-container');box.innerHTML='';SYMBOLS.forEach(sym=>{const cur=(state.risco.symbols||{})[sym]||{...DEFAULTS};const div=document.createElement('div');div.className='sym';div.innerHTML=`<div class="sym-head"><span class="name">${sym}</span><span class="pill">${state.symbols.includes(sym)?'ativo':'inativo'}</span></div><div class="grid2"><div class="field"><label>Volume</label><input type="number" min="1" step="1" value="${cur.volume}" data-field="volume" data-sym="${sym}"></div><div class="field"><label>Stop (R$)</label><input type="number" min="0" step="0.01" value="${cur.stop_diario_brl}" data-field="stop_diario_brl" data-sym="${sym}"></div><div class="field"><label>Meta (R$)</label><input type="number" min="0" step="0.01" value="${cur.meta_diaria_brl}" data-field="meta_diaria_brl" data-sym="${sym}"></div></div>`;box.appendChild(div);});}
+function renderDays(){const box=$('days-container');box.innerHTML='';DAY_NAMES.forEach((n,i)=>{const div=document.createElement('label');div.className='day'+(selDays.has(i)?' sel':'');div.textContent=n;div.onclick=()=>{selDays.has(i)?selDays.delete(i):selDays.add(i);div.classList.toggle('sel');};box.appendChild(div);});}
+function syncModeCards(){document.querySelectorAll('#risk-group .mode').forEach(m=>{const on=m.dataset.value===state.risco.risk_mode;m.classList.toggle('sel',on);m.querySelector('input').checked=on;});}
+function popularModelos(){
+  const prov=state.ia.provedor||'anthropic';
+  const atual=state.ia.modelo||'claude-sonnet-4-20250514';
+  let lista='';
+  if(prov==='anthropic'){
+    lista=`<option value="claude-sonnet-4-20250514" ${atual==='claude-sonnet-4-20250514'?'selected':''}>Anthropic: claude-sonnet-4-20250514</option><option value="claude-3-opus-20240229" ${atual==='claude-3-opus-20240229'?'selected':''}>Anthropic: claude-3-opus-20240229</option><option value="claude-3-sonnet-20240514" ${atual==='claude-3-sonnet-20240514'?'selected':''}>Anthropic: claude-3-sonnet-20240514</option><option value="claude-3-haiku-20240307" ${atual==='claude-3-haiku-20240307'?'selected':''}>Anthropic: claude-3-haiku-20240307</option>`;
+  } else if(prov==='openai'){
+    lista=`<option value="gpt-4o" ${atual==='gpt-4o'?'selected':''}>OpenAI: gpt-4o</option><option value="gpt-4o-mini" ${atual==='gpt-4o-mini'?'selected':''}>OpenAI: gpt-4o-mini</option><option value="gpt-4-turbo" ${atual==='gpt-4-turbo'?'selected':''}>OpenAI: gpt-4-turbo</option><option value="gpt-4" ${atual==='gpt-4'?'selected':''}>OpenAI: gpt-4</option><option value="gpt-3.5-turbo" ${atual==='gpt-3.5-turbo'?'selected':''}>OpenAI: gpt-3.5-turbo</option>`;
+  } else if(prov==='openrouter'){
+    lista=`<option value="openrouter/gpt-4o" ${atual==='openrouter/gpt-4o'?'selected':''}>OpenRouter: gpt-4o</option><option value="openrouter/mistral-7b" ${atual==='openrouter/mistral-7b'?'selected':''}>OpenRouter: mistral-7b</option><option value="openrouter/llama-3-8b" ${atual==='openrouter/llama-3-8b'?'selected':''}>OpenRouter: llama-3-8b</option>`;
+  } else if(prov==='deepseek'){
+    lista=`<option value="deepseek-chat" ${atual==='deepseek-chat'?'selected':''}>DeepSeek: deepseek-chat</option><option value="deepseek-coder" ${atual==='deepseek-coder'?'selected':''}>DeepSeek: deepseek-coder</option>`;
+  } else if(prov==='gemini'){
+    lista=`<option value="gemini-1.5-flash" ${atual==='gemini-1.5-flash'?'selected':''}>Gemini: gemini-1.5-flash</option><option value="gemini-1.5-pro" ${atual==='gemini-1.5-pro'?'selected':''}>Gemini: gemini-1.5-pro</option>`;
+  } else if(prov==='cohere'){
+    lista=`<option value="cohere-command-r" ${atual==='cohere-command-r'?'selected':''}>Cohere: command-r</option><option value="cohere-command-r-plus" ${atual==='cohere-command-r-plus'?'selected':''}>Cohere: command-r-plus</option>`;
+  } else {
+    lista=`<option value="claude-sonnet-4-20250514" ${atual==='claude-sonnet-4-20250514'?'selected':''}>Modelo padrão</option>`;
   }
-
-  function collectFromDOM() {
-    const risk = document.querySelector('input[name="risk_mode"]:checked')?.value || 'combined';
-    cfg.risk_mode = risk;
-    cfg.volume_global = parseFloat(document.getElementById('volume_global').value) || 1;
-    cfg.stop_global = parseFloat(document.getElementById('stop_global').value) || 50.0;
-    cfg.meta_global = parseFloat(document.getElementById('meta_global').value) || 100.0;
-    cfg.symbols = {};
-    SYMBOLS.forEach(sym => {
-      const volEl = document.querySelector(`input[data-sym="${sym}"][data-field="volume"]`);
-      const stopEl = document.querySelector(`input[data-sym="${sym}"][data-field="stop_diario_brl"]`);
-      const metaEl = document.querySelector(`input[data-sym="${sym}"][data-field="meta_diaria_brl"]`);
-      if (volEl || stopEl || metaEl) {
-        cfg.symbols[sym] = {
-          volume: volEl ? (parseFloat(volEl.value) || 1) : 1,
-          stop_diario_brl: stopEl ? (parseFloat(stopEl.value) || 50.0) : 50.0,
-          meta_diaria_brl: metaEl ? (parseFloat(metaEl.value) || 100.0) : 100.0
-        };
-      }
-    });
-  }
-
-  function showStatus(msg, type = 'ok') {
-    const el = document.getElementById('status');
-    el.textContent = msg;
-    el.className = 'status ' + type;
-    el.style.display = 'block';
-    setTimeout(() => el.style.display = 'none', 4000);
-  }
-
-  function loadFromJSON(json) {
-    // json esperado: objeto completo de config/auto_trader.json (ou fragmento)
-    const risco = json.risco || {};
-    cfg.risk_mode = risco.risk_mode || 'combined';
-    cfg.volume_global = risco.volume ?? 1;
-    cfg.stop_global = risco.stop_diario_brl ?? 50.0;
-    cfg.meta_global = risco.meta_diaria_brl ?? 100.0;
-    cfg.symbols = {};
-    SYMBOLS.forEach(sym => {
-      const s = (risco.symbols || {})[sym] || {};
-      cfg.symbols[sym] = {
-        volume: s.volume !== undefined ? s.volume : cfg.volume_global,
-        stop_diario_brl: s.stop_diario_brl !== undefined ? s.stop_diario_brl : cfg.stop_global,
-        meta_diaria_brl: s.meta_diaria_brl !== undefined ? s.meta_diaria_brl : cfg.meta_global
-      };
-    });
-    // Atualizar UI
-    const radio = document.querySelector(`input[name="risk_mode"][value="${cfg.risk_mode}"]`);
-    if (radio) radio.checked = true;
-    document.getElementById('volume_global').value = cfg.volume_global;
-    document.getElementById('stop_global').value = cfg.stop_global;
-    document.getElementById('meta_global').value = cfg.meta_global;
-    renderSymbols();
-  }
-
-  function buildJSON() {
-    collectFromDOM();
-    return {
-      ...defaultBase(),
-      risco: {
-        risk_mode: cfg.risk_mode,
-        volume: cfg.volume_global,
-        stop_diario_brl: cfg.stop_global,
-        meta_diaria_brl: cfg.meta_global,
-        symbols: {
-          'WIN$N': cfg.symbols['WIN$N'] || {...DEFAULTS},
-          'BRL=X': cfg.symbols['BRL=X'] || {...DEFAULTS}
-        }
-      }
-    };
-  }
-
-  function defaultBase() {
-    // Base mínima válida de auto_trader.json (mantém compatibilidade)
-    return {
-      perfil: 'assertivo',
-      modo_execucao: 'mock',
-      fonte_dados: 'csv',
-      csv_path: 'data/WIN$N_M15.csv',
-      csv_path_dolar: 'data/BRL=X_M15.csv',
-      symbol: 'WIN$N',
-      symbols: ['WIN$N', 'BRL=X'],
-      proxy_symbol: '^BVSP',
-      proxy_symbol_dolar: 'BRL=X',
-      ia: {
-        provedor: 'anthropic',
-        modelo: 'claude-sonnet-4-20250514',
-        api_key: '',
-        max_tokens: 300,
-        temperatura: 0.2
-      },
-      loop: {
-        check_segundos: 60,
-        horario_inicio: '09:30',
-        horario_fim: '16:30',
-        dias_semana: [0,1,2,3,4]
-      }
-    };
-  }
-
-  // Wire up
-  document.getElementById('btn-load').addEventListener('click', async () => {
-    try {
-      const res = await fetch('config/auto_trader.json', {cache: 'no-store'});
-      if (!res.ok) throw new Error('Não foi possível carregar config/auto_trader.json');
-      const json = await res.json();
-      loadFromJSON(json);
-      showStatus('Configuração carregada de config/auto_trader.json');
-    } catch (e) {
-      showStatus('Erro ao carregar: ' + e.message, 'err');
-    }
-  });
-
-  document.getElementById('btn-save').addEventListener('click', () => {
-    const obj = buildJSON();
-    const blob = new Blob([JSON.stringify(obj, null, 2)], {type: 'application/json'});
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = 'auto_trader.json';
-    a.click();
-    URL.revokeObjectURL(url);
-    showStatus('JSON gerado (download). Mova para config/auto_trader.json');
-  });
-
-  // Init
-  renderSymbols();
+  $('ia_modelo').innerHTML=lista;
+}
+function syncUI(){
+$('perfil').value=state.perfil||'assertivo';
+$('modo_execucao').value=state.modo_execucao||'mock';
+$('fonte_dados').value=state.fonte_dados||'csv';
+$('csv_path').value=state.csv_path||'data/WIN$N_M15.csv';
+$('csv_path_dolar').value=state.csv_path_dolar||'data/BRL=X_M15.csv';
+$('proxy_symbol').value=state.proxy_symbol||'^BVSP';
+$('proxy_symbol_dolar').value=state.proxy_symbol_dolar||'BRL=X';
+document.querySelectorAll('input[data-path="symbols"]').forEach(c=>c.checked=(state.symbols||[]).includes(c.value));
+$('ia_provedor').value=state.ia.provedor||'anthropic';
+$('ia_modelo').value=state.ia.modelo||'claude-sonnet-4-20250514';
+$('ia_url').value=state.ia.url||'';
+$('ia_api_key').value=state.ia.api_key||'';
+$('ia_max_tokens').value=state.ia.max_tokens||300;
+$('ia_temperatura').value=state.ia.temperatura??0.2;
+popularModelos();
+$('sup_modo').value=state.sup.modo||'ativo';
+document.querySelectorAll('input[data-path="sup.vetar_direcao"]').forEach(c=>c.checked=(state.sup.vetar_direcao||[]).includes(c.value));
+$('sup_max_trades').value=state.sup.max_trades_dia||99;
+$('sup_fator_volume').value=state.sup.fator_volume||1.0;
+$('sup_obs').value=state.sup.observacoes||'';
+syncModeCards();
+$('vol_global').value=state.risco.volume||1;
+$('stop_global').value=state.risco.stop_diario_brl||50.0;
+$('meta_global').value=state.risco.meta_diaria_brl||100.0;
+$('loop_check').value=state.loop.check_segundos||60;
+$('loop_ini').value=state.loop.horario_inicio||'09:30';
+$('loop_fim').value=state.loop.horario_fim||'16:30';
+selDays=new Set(state.loop.dias_semana||[0,1,2,3,4]);
+renderDays();renderSymbols();
+}
+function collect(){
+state.perfil=$('perfil').value;
+state.modo_execucao=$('modo_execucao').value;
+state.fonte_dados=$('fonte_dados').value;
+state.csv_path=$('csv_path').value||'data/WIN$N_M15.csv';
+state.csv_path_dolar=$('csv_path_dolar').value||'data/BRL=X_M15.csv';
+state.proxy_symbol=$('proxy_symbol').value||'^BVSP';
+state.proxy_symbol_dolar=$('proxy_symbol_dolar').value||'BRL=X';
+state.symbols=[...document.querySelectorAll('input[data-path="symbols"]:checked')].map(c=>c.value);
+if(state.symbols.length===0)state.symbols=['WIN$N'];
+state.symbol=state.symbols[0];
+state.ia.provedor=$('ia_provedor').value;
+state.ia.modelo=$('ia_modelo').value||'claude-sonnet-4-20250514';
+state.ia.url=$('ia_url').value||'';
+state.ia.api_key=$('ia_api_key').value;
+state.ia.max_tokens=parseInt($('ia_max_tokens').value)||300;
+state.ia.temperatura=parseFloat($('ia_temperatura').value)??0.2;
+state.sup.modo=$('sup_modo').value;
+state.sup.vetar_direcao=[...document.querySelectorAll('input[data-path="sup.vetar_direcao"]:checked')].map(c=>c.value);
+state.sup.max_trades_dia=parseInt($('sup_max_trades').value)||99;
+state.sup.fator_volume=parseFloat($('sup_fator_volume').value)||1.0;
+state.sup.observacoes=$('sup_obs').value;
+const r=document.querySelector('input[name="risk_mode"]:checked');
+if(r)state.risco.risk_mode=r.value;
+state.risco.volume=parseFloat($('vol_global').value)||1;
+state.risco.stop_diario_brl=parseFloat($('stop_global').value)||50.0;
+state.risco.meta_diaria_brl=parseFloat($('meta_global').value)||100.0;
+if(!state.risco.symbols)state.risco.symbols={};
+SYMBOLS.forEach(sym=>{
+const vol=document.querySelector(`input[data-sym="${sym}"][data-field="volume"]`);
+const st=document.querySelector(`input[data-sym="${sym}"][data-field="stop_diario_brl"]`);
+const mt=document.querySelector(`input[data-sym="${sym}"][data-field="meta_diaria_brl"]`);
+if(vol||st||mt){state.risco.symbols[sym]={volume:vol?parseFloat(vol.value)||1:1,stop_diario_brl:st?parseFloat(st.value)||50.0:50.0,meta_diaria_brl:mt?parseFloat(mt.value)||100.0:100.0};}
+});
+state.loop.check_segundos=Math.max(5,parseInt($('loop_check').value)||60);
+state.loop.horario_inicio=$('loop_ini').value||'09:30';
+state.loop.horario_fim=$('loop_fim').value||'16:30';
+state.loop.dias_semana=[...selDays].sort();
+}
+function buildTraderJSON(){return{perfil:state.perfil,modo_execucao:state.modo_execucao,fonte_dados:state.fonte_dados,csv_path:state.csv_path,csv_path_dolar:state.csv_path_dolar,symbol:state.symbol,symbols:state.symbols,proxy_symbol:state.proxy_symbol,proxy_symbol_dolar:state.proxy_symbol_dolar,ia:state.ia,loop:state.loop,risco:state.risco};}
+function buildSupJSON(){return state.sup;}
+function loadJSON(obj){
+state={...state,...obj};
+state.ia={...(state.ia||{}),...(obj.ia||{})};
+state.loop={...(state.loop||{}),...(obj.loop||{})};
+state.risco={...(state.risco||{}),...(obj.risco||{})};
+if(!state.risco.symbols)state.risco.symbols={};
+SYMBOLS.forEach(sym=>{
+const s=(obj.risco?.symbols||{})[sym]||{};
+if(!(sym in state.risco.symbols))state.risco.symbols[sym]={...DEFAULTS};
+state.risco.symbols[sym]={volume:s.volume!==undefined?s.volume:state.risco.volume||1,stop_diario_brl:s.stop_diario_brl!==undefined?s.stop_diario_brl:state.risco.stop_diario_brl||50.0,meta_diaria_brl:s.meta_diaria_brl!==undefined?s.meta_diaria_brl:state.risco.meta_diaria_brl||100.0};
+});
+if(obj.sup)state.sup={...state.sup,...obj.sup};
+syncUI();collect();
+}
+function downloadJSON(obj,name){const blob=new Blob([JSON.stringify(obj,null,2)],{type:'application/json'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download=name;a.click();URL.revokeObjectURL(url);}
+document.querySelectorAll('#risk-group .mode').forEach(m=>{m.addEventListener('click',e=>{e.preventDefault();state.risco.risk_mode=m.dataset.value;syncModeCards();});});
+$('btn-load').addEventListener('click',async()=>{
+try{
+const res=await fetch('config/auto_trader.json',{cache:'no-store'});
+if(!res.ok)throw new Error('Não foi possível carregar config/auto_trader.json');
+const j=await res.json();loadJSON(j);show('Configuração carregada de config/auto_trader.json');
+}catch(e){show('Erro ao carregar: '+e.message,false);}
+});
+$('btn-save').addEventListener('click',()=>{collect();downloadJSON(buildTraderJSON(),'auto_trader.json');downloadJSON(buildSupJSON(),'ia_supervisor.json');show('Downloads gerados. Mova: auto_trader.json→config/ · ia_supervisor.json→config/');});
+$('btn-preview').addEventListener('click',()=>{let pre=document.getElementById('preview');if(!pre){pre=document.createElement('pre');pre.id='preview';pre.className='preview';document.body.appendChild(pre);}collect();pre.textContent=JSON.stringify({auto_trader:buildTraderJSON(),ia_supervisor:buildSupJSON()},null,2);show('Pré-visualização atualizada.');});
+$('btn-start').addEventListener('click',()=>{
+collect();downloadJSON(buildTraderJSON(),'auto_trader.json');downloadJSON(buildSupJSON(),'ia_supervisor.json');
+show('Config salva. Abrindo scripts/start_trader.html para lançar o vigilante…');
+setTimeout(()=>window.open('scripts/start_trader.html','_blank'),600);
+});
+$('btn-stop').addEventListener('click',()=>{show('Abrindo scripts/stop_trader.html para parar o vigilante…');window.open('scripts/stop_trader.html','_blank');});
+$('ia_provedor').addEventListener('change',()=>{popularModelos();});
+$('carregar-modelos').addEventListener('click',async()=>{
+  const prov=$('ia_provedor').value;
+  const api_key=$('ia_api_key').value;
+  const url_api=$('ia_url').value;
+  let modelos=[];
+  try{
+    let endpoint,headers;
+    if(prov==='anthropic'){endpoint='https://api.anthropic.com/v1/models';headers={'x-api-key':api_key};}
+    else if(prov==='openai'){endpoint='https://api.openai.com/v1/models';headers={'Authorization':'Bearer '+api_key};}
+    else if(prov==='openrouter'){endpoint='https://openrouter.ai/api/v1/models';headers={'Authorization':'Bearer '+api_key};}
+    else if(prov==='deepseek'){endpoint='https://api.deepseek.com/v1/models';headers={'Authorization':'Bearer '+api_key};}
+    else if(prov==='gemini'){endpoint='https://generativelanguage.googleapis.com/v1beta/models';headers={'x-goog-api-key':api_key};}
+    else if(prov==='cohere'){endpoint='https://api.cohere.ai/v1/models';headers={'Authorization':'Bearer '+api_key};}
+    else{return;}
+    if(url_api)endpoint=url_api;
+    const resp=await fetch(endpoint,{headers});
+    if(!resp.ok)throw new Error('HTTP '+resp.status);
+    const data=await resp.json();
+    modelos=(data.data||[]).map(m=>m.id||m.name||'').filter(Boolean);
+  }catch(e){console.log('Erro ao carregar modelos:',e);return;}
+  if(modelos.length===0){popularModelos();show('Lista estática usada (sem token válido).');return;}
+  const opts=modelos.map(m=>`<option value="${m}">${m}</option>`).join('');
+  $('ia_modelo').innerHTML=opts;
+  if($('ia_modelo').querySelector(`option[value="${state.ia.modelo}"]`)){$('ia_modelo').value=state.ia.modelo;}
+  else{$('ia_modelo').selectedIndex=0;}
+  show('Modelos carregados da API.');
+});
+syncUI();collect();
 })();
 </script>
 </body>

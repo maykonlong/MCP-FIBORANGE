@@ -511,8 +511,14 @@ def perfil_equilibrado() -> AgentConfig:
 
 PERFIS = {
     "conservador": perfil_conservador,
-    "assertivo": perfil_assertivo,
+    "conservador_55": perfil_conservador,
+    "moderado": perfil_equilibrado,
     "equilibrado": perfil_equilibrado,
+    "equilibrado_50": perfil_equilibrado,
+    "assertivo": perfil_assertivo,
+    "assertivo_45": perfil_assertivo,
+    "agressivo": perfil_assertivo,
+    "custom": perfil_conservador,
 }
 
 

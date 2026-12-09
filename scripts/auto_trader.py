@@ -67,19 +67,20 @@ LOG_FILE = BASE_DIR / "logs" / "auto_trader.log"
 STOP_FLAG = BASE_DIR / "logs" / ".auto_trader_stop"
 
 CONFIG_PADRAO: dict[str, Any] = {
-    "perfil": "assertivo",
-    "modo_execucao": "mock",
-    "fonte_dados": "csv",
+    "perfil": "equilibrado_50",
+    "modo_execucao": "live",
+    "fonte_dados": "ao_vivo",
     "csv_path": "data/WIN$N_M15.csv",
     "csv_path_dolar": "data/BRL=X_M15.csv",
     "symbol": "WIN$N",
-    "symbols": ["WIN$N"],
+    "symbols": ["WIN$N", "BRL=X"],
     "proxy_symbol": "^BVSP",
     "proxy_symbol_dolar": "BRL=X",
     "ia": {
-        "provedor": "anthropic",
-        "modelo": "claude-sonnet-4-20250514",
+        "provedor": "openrouter",
+        "modelo": "openrouter/gpt-4o",
         "api_key": "",
+        "url": "https://openrouter.ai/api/v1",
         "max_tokens": 300,
         "temperatura": 0.2,
     },
@@ -247,29 +248,33 @@ def configurar() -> int:
 
     print("\n--- PERFIL E EXECUCAO ---")
     cfg["perfil"] = _perguntar(
-        "Perfil de risco (conservador, equilibrado, assertivo)", "assertivo")
-    if cfg["perfil"] not in ("conservador", "assertivo", "equilibrado"):
+        "Perfil de risco (conservador_55, moderado, equilibrado_50, assertivo_45, agressivo, custom)", "equilibrado_50")
+    if cfg["perfil"] not in ("conservador_55", "moderado", "equilibrado_50", "assertivo_45", "agressivo", "custom"):
         print(f"[ERRO] Perfil invalido '{cfg['perfil']}'.")
         return 1
 
     cfg["modo_execucao"] = _perguntar(
-        "Modo de execucao (mock=demo, mt5=strategy reais futuras)", "mock")
+        "Modo de execucao (mock, mt5, live, binance, deribit, kraken, currencycom)", "live")
     cfg["fonte_dados"] = _perguntar(
-        "Fonte de dados (csv, yahoo, sintetico)", "csv")
+        "Fonte de dados (csv, yahoo, sintetico, ao_vivo, api)", "ao_vivo")
     if cfg["fonte_dados"] == "yahoo":
         cfg["proxy_symbol"] = _perguntar(
             "Simbolo proxy Yahoo (ex.: ^BVSP)", "^BVSP")
 
     print("\n--- IA SUPERVISORA (API real) ---")
     cfg["ia"]["provedor"] = _perguntar(
-        "Provedor (anthropic, openai, nenhum)", "anthropic")
-    if cfg["ia"]["provedor"] not in ("anthropic", "openai", "nenhum"):
+        "Provedor (anthropic, openai, openrouter, deepseek, gemini, cohere, nenhum)", "openrouter")
+    if cfg["ia"]["provedor"] not in ("anthropic", "openai", "openrouter", "deepseek", "gemini", "cohere", "nenhum"):
         print(f"[ERRO] Provedor invalido '{cfg['ia']['provedor']}'.")
         return 1
     if cfg["ia"]["provedor"] == "nenhum":
         cfg["ia"]["api_key"] = ""
+        cfg["ia"]["url"] = ""
     else:
         cfg["ia"]["modelo"] = _perguntar("Modelo", cfg["ia"]["modelo"])
+        cfg["ia"]["url"] = _perguntar(
+            "URL da API (deixe vazio para padrao do provedor)",
+            cfg["ia"].get("url", ""))
         cfg["ia"]["api_key"] = _perguntar(
             f"TOKEN da {cfg['ia']['provedor'].capitalize()} "
             "(deixe vazio se ainda nao tiver)", "")
@@ -384,7 +389,8 @@ def consultar_ia(cfg: dict[str, Any], contexto: dict[str, Any]) -> dict[str, Any
                     resp = json.loads(r.read().decode("utf-8"))
                 texto = resp["content"][0]["text"]
 
-            elif provedor == "openai":
+            elif provedor == "openrouter":
+                base_url = (ia.get("url") or "https://openrouter.ai/api/v1").rstrip("/")
                 body = {
                     "model": ia.get("modelo"),
                     "max_tokens": int(ia.get("max_tokens", 300)),
@@ -392,7 +398,27 @@ def consultar_ia(cfg: dict[str, Any], contexto: dict[str, Any]) -> dict[str, Any
                     "messages": [{"role": "user", "content": prompt}],
                 }
                 req = urllib.request.Request(
-                    "https://api.openai.com/v1/chat/completions",
+                    f"{base_url}/chat/completions",
+                    data=json.dumps(body).encode("utf-8"),
+                    headers={
+                        "Authorization": f"Bearer {api_key}",
+                        "content-type": "application/json",
+                    },
+                )
+                with urllib.request.urlopen(req, timeout=60) as r:
+                    resp = json.loads(r.read().decode("utf-8"))
+                texto = resp["choices"][0]["message"]["content"]
+
+            elif provedor == "openai":
+                base_url = (ia.get("url") or "https://api.openai.com/v1").rstrip("/")
+                body = {
+                    "model": ia.get("modelo"),
+                    "max_tokens": int(ia.get("max_tokens", 300)),
+                    "temperature": float(ia.get("temperatura", 0.2)),
+                    "messages": [{"role": "user", "content": prompt}],
+                }
+                req = urllib.request.Request(
+                    f"{base_url}/chat/completions",
                     data=json.dumps(body).encode("utf-8"),
                     headers={
                         "Authorization": f"Bearer {api_key}",
