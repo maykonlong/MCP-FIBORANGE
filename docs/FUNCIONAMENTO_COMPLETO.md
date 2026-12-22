@@ -15,6 +15,7 @@ Yahoo/MT5  →  CSV (data/*.csv)  →  agent_fiborange.py (motor)  →  backtest
 
 - **Dados:** candles M15 (15 minutos) do Ibovespa (`^BVSP`) ou do WIN$N real.
 - **Motor:** `agent_fiborange.py` contém a classe `AgentConfig` (parâmetros), as funções de decisão (`hora_ok`, `em_blackout`, `score_gatilho`), e a função principal `run_agent_backtest(cfg, hour_start, hour_end)` que executa a simulação candle a candle.
+- **Integridade (v5):** `intrabar_conservador=True` assume stop antes de BE/alvo no mesmo candle; `tick_value` vem de `contracts.py`; loader valida/deduplica/ordena; `validar_csv.py` audita o CSV; `walk_forward.py` mede out-of-sample.
 - **Perfis:** `conservador_55` (min_score 0.55), `equilibrado_50` (0.50, padrão atual), `assertivo_45` (0.45) — cada um ajusta `min_score`, `partial_at`, `trail_at`, `fib_alvo`, etc.
 - **Saída:** `logs/relatorio_<perfil>.txt` com resumo, tabela dia a dia e tabela de acumulado.
 

@@ -16,7 +16,7 @@ import argparse
 import csv
 import os
 import sys
-from collections import defaultdict
+from collections import Counter, defaultdict
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -109,9 +109,21 @@ def gerar_relatorio(trades: list[dict], stats: dict, datas: list[str], perfil_no
         linhas.append(f"{dia:12s} | {len(ts):>6d} | {w:>4d} | {l:>4d} | {be:>3d} | "
                       f"{pts:>+9.1f} | {brl:>+10.2f} | {res}")
 
+    detalhes = [t for d in janela for t in por_dia.get(d, [])]
+    gross_win = sum(t["pontos"] for t in detalhes if t["pontos"] > 0)
+    gross_loss = sum(t["pontos"] for t in detalhes if t["pontos"] < 0)
+    pf = (gross_win / abs(gross_loss)) if gross_loss < 0 else None
+    pf_txt = "∞" if pf is None and gross_win > 0 else (f"{pf:.2f}" if pf is not None else "-")
+    exp_r = (sum(t.get("r_multiplo", 0.0) for t in detalhes) / len(detalhes)
+             if detalhes else 0.0)
+    win_rate = 100.0 * total_w / total_n if total_n else 0.0
+
     linhas.append("-" * 78)
     linhas.append(f"{'TOTAL':12s} | {total_n:>6d} | {total_w:>4d} | {total_l:>4d} | {total_be:>3d} | "
                   f"{total_pts:>+9.1f} | {total_pts * ponto_real:>+10.2f} |")
+    linhas.append(f"WIN rate: {win_rate:.1f}% | Profit factor: {pf_txt} | "
+                  f"Expectancy: {exp_r:+.2f}R | Resultados por motivo: "
+                  + (str(dict(sorted(Counter(t['motivo'] for t in detalhes).items()))) if detalhes else "{}"))
     linhas.append("")
 
     pior = min(diario, key=lambda x: x[1])
@@ -131,7 +143,6 @@ def gerar_relatorio(trades: list[dict], stats: dict, datas: list[str], perfil_no
     dias_com_trade = sum(1 for d in janela if por_dia.get(d))
     linhas.append(f"Dias com trade: {dias_com_trade} | Dias sem trade: {len(janela) - dias_com_trade}")
 
-    detalhes = [t for d in janela for t in por_dia.get(d, [])]
     if detalhes:
         linhas.append("")
         linhas.append("Detalhe dos trades na janela:")

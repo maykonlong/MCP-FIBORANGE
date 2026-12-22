@@ -118,7 +118,7 @@ def _generate_synthetic(n: int = 600) -> list[Candle]:
 def _load_or_generate() -> list[Candle]:
     data_csv = _data_csv_path()
     if data_csv.exists():
-        out: list[Candle] = []
+        by_time: dict[str, Candle] = {}
         with open(data_csv, newline="", encoding="utf-8-sig") as f:
             reader = csv.DictReader(f)
             for row in reader:
@@ -127,13 +127,17 @@ def _load_or_generate() -> list[Candle]:
                                  or row.get(f"<{k.upper()}>") or "0")
                 t = (row.get("time") or row.get("Time")
                      or f"{get('DATE')} {get('TIME')}".strip()).strip()
-                out.append(Candle(
-                    t, float(get("OPEN")), float(get("HIGH")),
-                    float(get("LOW")), float(get("CLOSE")),
-                    int(float(get("TICKVOL") or get("VOLUME") or 0)),
-                ))
-        if out:
-            return out
+                try:
+                    o, h, l, c = (float(get("OPEN")), float(get("HIGH")),
+                                  float(get("LOW")), float(get("CLOSE")))
+                    v = int(float(get("TICKVOL") or get("VOLUME") or 0))
+                except (TypeError, ValueError):
+                    continue
+                if not t or h < l or c <= 0 or o <= 0:
+                    continue
+                by_time[t] = Candle(t, o, h, l, c, v)
+        if by_time:
+            return [by_time[t] for t in sorted(by_time)]
     return _generate_synthetic()
 
 

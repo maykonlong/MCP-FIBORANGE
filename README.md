@@ -138,6 +138,8 @@ O motor tem 3 perfis pré-configurados (com aliases explícitos do `min_score`) 
 
 > **Perfil padrão atual do `auto_trader`:** `equilibrado_50` (min_score 0,50, alvo 200%R).
 > O `assertivo` continua disponível para quem quer deixar o vencedor correr (alvo 261,8%R) com `min_score` 0,45.
+>
+> **Importante (volume=1):** `int(1 × 0,5) = 0`, então a “parcial” não fecha contrato; com 1 contrato o que atua é o **BE lock** em `+0,236R` após tocar `+partial_at`. Para parcial real use `volume >= 2` (ou trate como estratégia de BE lock). A partir da v5 o backtest usa `intrabar_conservador=True`: se o candle tocou o stop antes/depois do BE, assume o cenário pessimista.
 
 ---
 
@@ -259,11 +261,14 @@ MCP-FIBORANGE/
 └── scripts/
     ├── agent_fiborange.py                 ← ⭐ MOTOR: regras, perfis, backtest
     ├── agent_fiborange_dolar.py           ← variante para Dólar (BRL=X ×100k)
+    ├── contracts.py                       ← tick value/custos por símbolo (WIN, BRL=X)
     ├── auto_trader.py                     ← 🤖 VIGILANTE autônomo (loop + IA via API)
     ├── mock_fiborange_mcp.py              ← dados + simulação de conta (MCP mock)
     ├── ia_supervisor.py                   ← camada de IA (diretivas + memo)
     ├── baixar_dados_yahoo.py              ← download M15 do ^BVSP (Yahoo)
     ├── tradingview_csv.py                 ← importador de CSV do TradingView/MT5
+    ├── validar_csv.py                     ← valida/limpa CSV (dedupe, grid M15, OHLC)
+    ├── walk_forward.py                    ← validação out-of-sample cronológica
     ├── relatorio_janela.py                ← 👉 relatório dos últimos N dias úteis
     ├── relatorio_trades.py                ← relatório tabular de trades (--ponto-real)
     ├── relatorio_acumulado.py             ← relatório completo + acumulado
@@ -288,46 +293,45 @@ MCP-FIBORANGE/
 
 ## 📊 Resultados do backtest
 
+> **v5 (22/12/2026):** resultados recalculados com **`intrabar_conservador=True`** (pessimista) e métricas completas (WIN/LOSS por motivo, Profit Factor, Expectancy em R). Os números antigos de “100% WIN” usavam a hipótese otimista intrabar e foram removidos.
+
 ### Últimos 10 dias úteis (01–09/12/2026 · WIN proxy ^BVSP · 1 contrato)
-> Dados disponíveis até **09/12/2026** (`data/WIN$N_M15.csv`). Gerado por `python scripts/relatorio_janela.py --dias 10`.
+> Dados até **09/12/2026** (`data/WIN$N_M15.csv`). Gerado por `python scripts/relatorio_janela.py --dias 10 --perfil <perfil>`.
 
-| Perfil | Trades | WIN/LOSS | Pontos | R$ líquido |
-|---|---|---|---|---|
-| `conservador_55` | 3 | 3/0 | +150,0 | **+R$ 30,00** |
-| `equilibrado_50` | 4 | 4/0 | +200,0 | **+R$ 40,00** |
-| `assertivo_45` | 6 | 6/0 | +482,2 | **+R$ 96,43** |
+| Perfil | Trades | WIN/LOSS | Pontos | R$ líquido | PF | Expectancy |
+|---|---|---|---|---|---|---|
+| `conservador_55` | 3 | 2/1 | −159,0 | **−R$ 31,80** | 0,39 | −0,21R |
+| `equilibrado_50` | 4 | 3/1 | −109,0 | **−R$ 21,80** | 0,58 | −0,11R |
+| `assertivo_45` | 6 | 5/1 | −9,0 | **−R$ 1,80** | 0,97 | −0,01R |
 
-Destaque: `04/12 16:00 SELL fim_dia +232,2 pts (+R$ 46,43)` no perfil 0.45; os demais saíram em `be` (+R$ 10 cada). No período completo do CSV (09/11–09/12): conservador **7W/0L +R$ 139,10**, eq50 **11W/0L +R$ 317,30**, assertivo45 **15W/0L +R$ 491,90**.
+Destaque negativo: `01/12 11:15 SELL stop −259 pts (−R$ 51,80)` — antes, no modo otimista, o mesmo candle virava `be` e era contado como WIN. Os demais trades saíram em `be` (+R$ 10 cada). No período completo disponível do WIN (09/11–09/12): conservador **5W/2L +R$ 15,50**, eq50 **8W/3L +R$ 101,00**, assertivo45 **12W/3L +R$ 339,17**.
 
-### Histórico 60 dias (proxy ^BVSP · 1 contrato)
+### Período ~60 dias (proxy ^BVSP · 1 contrato · modo conservador)
+> Dados `data/IBOV_M15.csv` (08/09 → 03/12/2026). Todos os perfis com `intrabar_conservador=True`.
 
-> Última execução: **27/11/2026** · dados Yahoo M15 (01/09 → 27/11) · janela ~60d
+| Perfil | Trades | WIN/LOSS | R$ líquido | Profit Factor | Expectancy |
+|---|---|---|---|---|---|
+| `conservador_55` | 31 | 25/6 | +R$ 1.044,80 | 4,36 | +0,67R |
+| `equilibrado_50` | 36 | 29/7 | +R$ 1.338,60 | 4,69 | +0,74R |
+| `assertivo_45` | 39 | 32/7 | +R$ 1.675,92 | 5,62 | +0,86R |
 
-### Perfil ASSERTIVO (recomendado)
-| Métrica | Valor |
-|---|---|
-| Trades | **37** (37 WIN / **0 LOSS**) |
-| Taxa de acerto | **100%** |
-| Pontos líquidos | **+10.442,6** |
-| **R$ líquido (já com custos)** | **+R$ 2.088,52** |
-| Custos totais | −333 pts (9 pts × 37 trades) |
-| Parciais / Trailings | 0 / 4 |
-| Drawdown | **zero** (nenhum dia negativo) |
-| Skips (dias sem operar) | sessão 65 · volatilidade 45 · score 19 · fib sem pullback 25 · blackout 4 · IA 11 · limite diário 7 |
+**Walk-forward (treino set–out, teste out–nov/dez):** `python scripts/walk_forward.py --csv data/IBOV_M15.csv` escolheu `min_score=0.45` no treino (R$ +1.103,00) e entregou **R$ +415,60 no teste out-of-sample** (PF 3,67, expectancy +0,52R) — ainda positivo, mas com expectativa bem menor que o in-sample, como esperado.
+
+**Dados:** `validar_csv.py` encontrou 1 candle fora do grid M15 no `WIN$N_M15.csv` (16:18); o loader ignora linhas inválidas, deduplica e ordena. O volume do proxy Yahoo é 0 — use CSV real do MT5 para volume/tick volume.
+
+### Sensibilidade a custos (use `comparar_custos.py`)
 
 ### Por que há mais dias "sem trade" do que trades?
 A estratégia é **seletiva por design**: dos ~60 dias úteis, a maioria é pulada por algum filtro
 (sessão errada, volatilidade fora da faixa, sem pullback, evento de notícia, limite diário já batido,
 ou veto da IA). **Não operar em dia ruim é parte da rentabilidade** — só entram setups FIBORANGE limpos.
 
-### Sensibilidade a custos (perfil assertivo)
-| Taxa por round-trip | Total 60d | Líquido final |
-|---|---|---|
-| 9 pts (R$ 1,80) | −R$ 66,60 | **+R$ 2.088,52** |
-| 15 pts (R$ 3,00) | −R$ 111,00 | +R$ 2.044,12 |
-| 30 pts (R$ 6,00) | −R$ 222,00 | +R$ 1.933,12 |
-
-Mesmo com taxas agressivas o resultado se mantém **fortemente positivo** (lucro médio ~R$ 56/trade).
+### Sensibilidade a custos
+```bash
+python scripts/comparar_custos.py --perfil equilibrado_50
+python scripts/comparar_limites.py
+```
+> Os resultados mudam conforme custo/slippage e com o modo intrabar conservador; rode os scripts com seu CSV real do MT5 antes de qualquer decisão.
 ---
 
 ## 🔍 Fluxo lógico do engine (dentro de `run_agent_backtest`)
@@ -350,9 +354,11 @@ para cada candle i:
      stop = entrada ± R     (R = min(40% do canal, 250 pts))
      alvo1/alvo2 = entrada ± fib_alvo*R / fib_alvo2*R
   enquanto posição aberta (candle a candle):
-     • BE ANTECIPADO intrabar: se o candle tocou +partial_at*R,
-       fecha a parcial (50%) e sobe o stop para +be_buffer*R
-       ANTES de checar o stop (evita whipsaw no mesmo candle)
+     • BE/parcial intrabar: se o candle tocou +partial_at*R,
+       fecha a parcial (50% se volume>=2; com volume=1 é BE lock)
+       e sobe o stop para +be_buffer*R. No modo padrão v5
+       (intrabar_conservador=True) o stop atual é checado ANTES
+       da promoção no mesmo candle (cenário pessimista).
      • trailing: se mfe ≥ trail_at*R, stop segue o preço
        mantendo `trail_dist` de folga
      • alvo1: fecha tudo (ou parte) em fib_alvo*R
@@ -410,9 +416,9 @@ Dia            Hr Lado     Entrada      Saida       Pts       R$ Motivo    Res  
 ### Como ler a tabela de ACUMULADO
 ```
 Dia            Pts dia     R$ dia     Pts acum    R$ acum
-2026-11-25     +645.5     +129.10     +10442.6   +2088.52
+2026-11-25     +395.5      +79.10     +5100.0    +1020.00
 ```
-É a linha de **equity**: ponto a ponto do saldo (pts e reais) após cada dia. O acumulado final **+R$ 2.088,52** é o resultado total do período.
+É a linha de **equity**: ponto a ponto do saldo (pts e reais) após cada dia. O acumulado final é o resultado total do período (exemplo ilustrativo; os números atuais estão na seção de resultados v5).
 ---
 
 ## 🔌 Integração MCP e MetaTrader 5 (fase 2 — trading real)
@@ -425,6 +431,13 @@ O projeto está preparado para evoluir do **backtest** para o **pregão real** u
 - `docs/SETUP_MT5_MCP.md` — passo a passo completo.
 
 > ⚠️ **Importante:** o envio de ordens reais é uma funcionalidade **futura**. Até lá, tudo roda em modo simulação/backtest. **Comece sempre em conta DEMO.**
+
+### Segurança operacional (v5)
+- `seguranca.exigir_dados_frescos` (padrão `true`): bloqueia ciclos com candles atrasados (`max_idade_minutos`, padrão 60) em fontes ao vivo.
+- `seguranca.lock_instancia` (padrão `true`): lock com PID em `logs/.auto_trader.lock` evita dois vigilantes simultâneos.
+- Estado gravado de forma atômica (`tmp + replace`).
+- API key pode vir da variável de ambiente (`OPENROUTER_API_KEY`, `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, etc.) em vez do JSON.
+- `contracts.py` centraliza tick value/custos por símbolo (`WIN$N` R$ 0,20/pt; `BRL=X` ×100k R$ 0,10/pt no mini).
 
 ---
 
@@ -451,7 +464,8 @@ O projeto está preparado para evoluir do **backtest** para o **pregão real** u
 | 6 | EA MQL5 espelhando as regras no Strategy Tester | 🔜 |
 | 7 | Vigilante de pregão (loop nas janelas da B3) — `auto_trader.py` | ✅ concluído |
 | 8 | CI (GitHub Actions) com `compileall` + testes unitários a cada push | ✅ concluído |
-| 9 | Testes de integração com CSV real do MT5 / Strategy Tester | 🔜 |
+| 9 | Integridade do backtest (intrabar conservador, métricas, walk-forward, validador CSV) | ✅ concluído |
+| 10 | Testes de integração com CSV real do MT5 / Strategy Tester | 🔜 |
 
 ---
 
@@ -477,6 +491,7 @@ A suíte usa apenas `unittest` (stdlib) e cobre perfis/min_score, regras de sess
 
 ## 📜 Changelog
 
+- **v5 (22/12/2026):** integridade do backtest — `intrabar_conservador=True` (pessimista), aviso/parcial com volume=1, filtro de fim de semana, blackout pré-evento, tick value por contrato (`contracts.py`), métricas por motivo/PF/expectancy em R, pré-computação de timestamps no loop; dados — loader robusto (dedupe/ordenação/validação), `validar_csv.py`; validação — `walk_forward.py`; auto_trader — frescor de dados, lock de instância, estado atômico, API key via env; testes ampliados (21) e docs atualizados.
 - **v4 (22/12/2026):** correções de perfis (`min_score` explícito por nome: 0.55/0.50/0.45), `MOCK_DATA_CSV` resolvido em runtime, `--perfil` duplicado do agente Dólar corrigido, backtest não apaga mais `memos_ia.json` por padrão, `--ponto-real` no `relatorio_trades.py`, novo `relatorio_janela.py`, testes `unittest`, CI GitHub Actions, `.gitattributes`, `LICENSE` MIT e limpeza de artefatos temporários.
 - **v3 (27/11/2026):** Modo Sistema autônomo — `auto_trader.py` (vigilante de pregão que consulta a IA via API Anthropic/OpenAI e opera no mock) + documentação `docs/SISTEMA_AUTONOMO.md` + template `config/auto_trader.example.json`.
 - **v2 (26–27/11/2026):** BE antecipado intrabar (evita whipsaw) + filtro de reversão (protege lucro). Resultado passou de 38 trades (30W/8L, +R$ 1.928,61) para **37 trades (37W/0L, +R$ 2.088,52)** na janela 60d — **zero drawdown**.

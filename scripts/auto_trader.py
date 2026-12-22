@@ -28,6 +28,7 @@ Comandos:
 from __future__ import annotations
 
 import json
+import os
 import sys
 import time
 from copy import deepcopy
@@ -64,6 +65,7 @@ CONFIG_JSON = BASE_DIR / "config" / "auto_trader.json"
 STATE_JSON = BASE_DIR / "logs" / "auto_trader_state.json"
 LOG_FILE = BASE_DIR / "logs" / "auto_trader.log"
 STOP_FLAG = BASE_DIR / "logs" / ".auto_trader_stop"
+LOCK_FILE = BASE_DIR / "logs" / ".auto_trader.lock"
 
 CONFIG_PADRAO: dict[str, Any] = {
     "perfil": "equilibrado_50",
@@ -88,6 +90,11 @@ CONFIG_PADRAO: dict[str, Any] = {
         "horario_inicio": "09:30",
         "horario_fim": "16:30",
         "dias_semana": [0, 1, 2, 3, 4],
+    },
+    "seguranca": {
+        "exigir_dados_frescos": True,
+        "max_idade_minutos": 60,
+        "lock_instancia": True,
     },
     "risco": {
         "risk_mode": "isolated",      # "isolated" (por símbolo) | "combined" (soma P&L de todos)
@@ -117,6 +124,8 @@ def carregar_config() -> dict[str, Any]:
             merged = {**CONFIG_PADRAO, **base}
             merged["ia"] = {**CONFIG_PADRAO["ia"], **base.get("ia", {})}
             merged["loop"] = {**CONFIG_PADRAO["loop"], **base.get("loop", {})}
+            merged["seguranca"] = {**CONFIG_PADRAO["seguranca"],
+                                   **base.get("seguranca", {})}
             merged["risco"] = {**CONFIG_PADRAO["risco"], **base.get("risco", {})}
             merged["risco"]["symbols"] = {
                 **CONFIG_PADRAO["risco"]["symbols"],
@@ -211,8 +220,86 @@ def verificar_limites(cfg: dict[str, Any], estado: dict[str, Any],
 
 
 def salvar_estado(st: dict[str, Any]) -> None:
+    """Escrita atômica do estado (tmp + replace) para evitar JSON corrompido."""
     STATE_JSON.parent.mkdir(parents=True, exist_ok=True)
-    STATE_JSON.write_text(json.dumps(st, ensure_ascii=False, indent=2), encoding="utf-8")
+    tmp = STATE_JSON.with_suffix(STATE_JSON.suffix + ".tmp")
+    tmp.write_text(json.dumps(st, ensure_ascii=False, indent=2), encoding="utf-8")
+    os.replace(tmp, STATE_JSON)
+
+
+def _api_key(ia: dict[str, Any]) -> str:
+    """Chave da IA: config ou variável de ambiente (mais segura)."""
+    chave = (ia.get("api_key") or "").strip()
+    if chave:
+        return chave
+    provedor = (ia.get("provedor") or "").strip().lower()
+    envs = {
+        "openrouter": ("OPENROUTER_API_KEY",),
+        "openai": ("OPENAI_API_KEY",),
+        "anthropic": ("ANTHROPIC_API_KEY",),
+        "deepseek": ("DEEPSEEK_API_KEY",),
+        "gemini": ("GEMINI_API_KEY",),
+        "cohere": ("COHERE_API_KEY",),
+    }
+    for var in envs.get(provedor, ()):
+        val = (os.environ.get(var) or "").strip()
+        if val:
+            return val
+    return ""
+
+
+def _adquirir_lock() -> bool:
+    """Garante instância única do vigilante (arquivo com PID)."""
+    LOCK_FILE.parent.mkdir(parents=True, exist_ok=True)
+    if LOCK_FILE.exists():
+        try:
+            pid = int(LOCK_FILE.read_text(encoding="utf-8").strip())
+            if pid > 0:
+                os.kill(pid, 0)
+                return False
+        except (ValueError, OSError, ProcessLookupError):
+            pass
+        try:
+            LOCK_FILE.unlink()
+        except OSError:
+            return False
+    try:
+        fd = os.open(str(LOCK_FILE), os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write(str(os.getpid()))
+        return True
+    except FileExistsError:
+        return False
+
+
+def _liberar_lock() -> None:
+    try:
+        if LOCK_FILE.exists():
+            LOCK_FILE.unlink()
+    except OSError:
+        pass
+
+
+def validar_frescor(cfg: dict[str, Any], candles: list[Any]) -> tuple[bool, str]:
+    """Bloqueia operação com dados antigos/atrasados em fontes ao vivo."""
+    seg = cfg.get("seguranca", {})
+    if not seg.get("exigir_dados_frescos", True):
+        return True, "checagem desabilitada"
+    if cfg.get("fonte_dados") == "sintetico":
+        return True, "fonte sintetica (mock)"
+    if not candles:
+        return False, "sem candles"
+    try:
+        ultimo = datetime.strptime(candles[-1].time, "%Y-%m-%d %H:%M")
+    except Exception:
+        return False, "timestamp invalido no ultimo candle"
+    idade = (datetime.now() - ultimo).total_seconds() / 60.0
+    max_idade = float(seg.get("max_idade_minutos", 60))
+    if idade > max_idade:
+        return False, f"dados atrasados: ultimo candle {candles[-1].time} ({idade:.0f} min)"
+    if idade < -5:
+        return False, f"ultimo candle no futuro: {candles[-1].time}"
+    return True, "ok"
 
 
 def log(msg: str) -> None:
@@ -357,7 +444,7 @@ def consultar_ia(cfg: dict[str, Any], contexto: dict[str, Any]) -> dict[str, Any
     """
     ia = cfg.get("ia", {})
     provedor = (ia.get("provedor") or "nenhum").strip().lower()
-    api_key = (ia.get("api_key") or "").strip()
+    api_key = _api_key(ia)
     direcao: dict[str, Any] = {}
     if provedor == "nenhum" or not api_key:
         direcao = carregar_diretivas()
@@ -508,6 +595,10 @@ def detectar_sinal(cfg: dict[str, Any], candles: list[Any],
     except Exception:
         return None
 
+    # 0) fim de semana
+    if t.weekday() >= 5:
+        return {"skip": "fim_semana", "desc": "fim de semana", "symbol": symbol}
+
     # 1) sessao B3
     ok, desc = hora_ok(t.strftime("%H:%M"))
     if not ok:
@@ -523,9 +614,10 @@ def detectar_sinal(cfg: dict[str, Any], candles: list[Any],
                 "desc": f"canal {size:.0f} pts fora de [{cfg_agent.atr_min}, {cfg_agent.atr_max}]",
                 "symbol": symbol}
 
-    # 3) blackout de eventos
-    if cfg_agent.blackout_horas > 0:
-        ev = em_blackout(t, load_eventos(), cfg_agent.blackout_horas)
+    # 3) blackout de eventos (inclui pré-evento)
+    if cfg_agent.blackout_horas > 0 or cfg_agent.blackout_pre_horas > 0:
+        ev = em_blackout(t, load_eventos(), cfg_agent.blackout_horas,
+                         cfg_agent.blackout_pre_horas)
         if ev:
             return {"skip": "blackout", "desc": ev, "symbol": symbol}
 
@@ -690,6 +782,10 @@ def _ciclo(cfg: dict[str, Any], estado: dict[str, Any]) -> None:
     if not candles:
         log("[VIGILANTE] Sem dados para analisar.")
         return
+    fresco, motivo = validar_frescor(cfg, candles)
+    if not fresco:
+        log(f"[SEGURANCA] Ciclo bloqueado: {motivo}")
+        return
     diretivas = carregar_diretivas()
 
     # 1) gerencia posicao ja aberta (mesmo sem sinal novo)
@@ -743,54 +839,62 @@ def _ciclo(cfg: dict[str, Any], estado: dict[str, Any]) -> None:
 def run_vigilante() -> int:
     """Loop vigilante: opera sozinho dentro da janela e dias configurados."""
     cfg = carregar_config()
-    if STOP_FLAG.exists():
-        try:
-            STOP_FLAG.unlink()
-        except Exception:
-            pass
+    usar_lock = bool(cfg.get("seguranca", {}).get("lock_instancia", True))
+    if usar_lock and not _adquirir_lock():
+        log("[SEGURANCA] Ja existe outro vigilante em execucao (lock ativo).")
+        return 1
+    try:
+        if STOP_FLAG.exists():
+            try:
+                STOP_FLAG.unlink()
+            except Exception:
+                pass
 
-    estado = carregar_estado()
-    if not estado.get("iniciado_em"):
-        estado["iniciado_em"] = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        estado = carregar_estado()
+        if not estado.get("iniciado_em"):
+            estado["iniciado_em"] = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
 
-    loop = cfg.get("loop", {})
-    dias = loop.get("dias_semana", [0, 1, 2, 3, 4])
-    ini = loop.get("horario_inicio", "09:30")
-    fim = loop.get("horario_fim", "16:30")
-    seg = max(1, int(loop.get("check_segundos", 60)))
+        loop = cfg.get("loop", {})
+        dias = loop.get("dias_semana", [0, 1, 2, 3, 4])
+        ini = loop.get("horario_inicio", "09:30")
+        fim = loop.get("horario_fim", "16:30")
+        seg = max(1, int(loop.get("check_segundos", 60)))
 
-    log("[VIGILANTE] Iniciado. Pressione Ctrl+C para encerrar com seguranca.")
-    log(f"[VIGILANTE] Janela {ini}-{fim} | dias {dias} | check {seg}s | "
-        f"perfil {cfg.get('perfil')} | fonte {cfg.get('fonte_dados')}")
+        log("[VIGILANTE] Iniciado. Pressione Ctrl+C para encerrar com seguranca.")
+        log(f"[VIGILANTE] Janela {ini}-{fim} | dias {dias} | check {seg}s | "
+            f"perfil {cfg.get('perfil')} | fonte {cfg.get('fonte_dados')}")
 
-    while not STOP_FLAG.exists():
-        try:
-            agora = datetime.now()
-            if agora.weekday() not in dias:
-                log(f"[VIGILANTE] Fora dos dias de operacao "
-                    f"(weekday {agora.weekday()}). Aguardando 60s.")
-                time.sleep(60)
-                continue
-            hhmm = agora.strftime("%H:%M")
-            if not (ini <= hhmm <= fim):
-                log(f"[VIGILANTE] Fora da janela {ini}-{fim} (agora {hhmm}). "
-                    f"Aguardando 60s.")
-                time.sleep(60)
-                continue
+        while not STOP_FLAG.exists():
+            try:
+                agora = datetime.now()
+                if agora.weekday() not in dias:
+                    log(f"[VIGILANTE] Fora dos dias de operacao "
+                        f"(weekday {agora.weekday()}). Aguardando 60s.")
+                    time.sleep(60)
+                    continue
+                hhmm = agora.strftime("%H:%M")
+                if not (ini <= hhmm <= fim):
+                    log(f"[VIGILANTE] Fora da janela {ini}-{fim} (agora {hhmm}). "
+                        f"Aguardando 60s.")
+                    time.sleep(60)
+                    continue
 
-            _ciclo(cfg, estado)
-            estado["ultimo_check"] = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-            salvar_estado(estado)
-        except KeyboardInterrupt:
-            log("[VIGILANTE] Interrompido pelo usuario (Ctrl+C). "
-                "Encerrando com seguranca.")
-            break
-        except Exception as exc:
-            log(f"[VIGILANTE] ERRO no ciclo: {exc}")
-        time.sleep(seg)
+                _ciclo(cfg, estado)
+                estado["ultimo_check"] = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+                salvar_estado(estado)
+            except KeyboardInterrupt:
+                log("[VIGILANTE] Interrompido pelo usuario (Ctrl+C). "
+                    "Encerrando com seguranca.")
+                break
+            except Exception as exc:
+                log(f"[VIGILANTE] ERRO no ciclo: {exc}")
+            time.sleep(seg)
 
-    log("[VIGILANTE] Encerrado.")
-    return 0
+        log("[VIGILANTE] Encerrado.")
+        return 0
+    finally:
+        if usar_lock:
+            _liberar_lock()
 
 
 # ---------------------------------------------------------------------------
@@ -806,7 +910,9 @@ def status() -> int:
     print("Risk mode:", cfg.get("risco", {}).get("risk_mode", "isolated"))
     ia = cfg.get("ia", {})
     print("IA:", ia.get("provedor"), ia.get("modelo"),
-          "| token:", "CONFIGURADO" if (ia.get("api_key") or "").strip() else "NAO configurado")
+          "| token:", "CONFIGURADO" if _api_key(ia) else "NAO configurado")
+    seguranca = cfg.get("seguranca", {})
+    print("Seguranca:", seguranca)
     loop = cfg.get("loop", {})
     print("Janela:", loop.get("horario_inicio"), "-", loop.get("horario_fim"),
           "| check:", loop.get("check_segundos"), "s | dias:", loop.get("dias_semana"))
@@ -862,13 +968,15 @@ def selftest() -> int:
     candles = _load_or_generate()
     print(f"[3] Dados carregados: {len(candles)} candles "
           f"(ultimo: {candles[-1].time})")
+    fresco, motivo = validar_frescor(cfg, candles)
+    print(f"    Frescor dos dados: {'OK' if fresco else 'BLOQUEADO'} ({motivo})")
 
     # Teste detectar_sinal para cada simbolo
     for sym in simbolos_ativos(cfg):
         sinal = detectar_sinal(cfg, candles, sym)
         print(f"[4] detectar_sinal({sym}) -> {sinal}")
 
-    api = (cfg.get("ia", {}).get("api_key") or "").strip()
+    api = _api_key(cfg.get("ia", {}))
     if api:
         print("[5] API key presente. Fazendo 1 chamada de teste a IA...")
         resposta = consultar_ia(cfg, {"selftest": True, "sinal": sinal})

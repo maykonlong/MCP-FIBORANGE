@@ -82,6 +82,7 @@ def run_dolar_backtest(
         cfg = perfil_dolar(perfil_nome)
     else:
         cfg = perfil(perfil_nome)
+    cfg.tick_value = 0.10  # BRL=X escalado x100k (mini contrato / ver contracts.py)
     path = csv_path
     tmp_path = None
 
@@ -157,6 +158,7 @@ def perfil_dolar_assertivo() -> AgentConfig:
     - Stop diário R$ 100 (500 pts), meta R$ 200 (1000 pts)
     """
     cfg = AgentConfig()
+    cfg.tick_value = 0.10
     # Volatilidade
     cfg.lookback = 12
     cfg.atr_min = 200.0
@@ -181,6 +183,7 @@ def perfil_dolar_assertivo() -> AgentConfig:
 def perfil_dolar_conservador() -> AgentConfig:
     """Conservador para dólar: sai cedo, garante lucro pequeno."""
     cfg = AgentConfig()
+    cfg.tick_value = 0.10
     cfg.lookback = 15
     cfg.atr_min = 250.0
     cfg.atr_max = 3000.0
@@ -201,6 +204,7 @@ def perfil_dolar_conservador() -> AgentConfig:
 def perfil_dolar_equilibrado() -> AgentConfig:
     """Equilibrado para dólar."""
     cfg = AgentConfig()
+    cfg.tick_value = 0.10
     cfg.lookback = 15
     cfg.atr_min = 200.0
     cfg.atr_max = 3500.0
@@ -286,7 +290,7 @@ if __name__ == "__main__":
     losses = sum(1 for t in trades if t.get("resultado") == "LOSS")
     be = total_trades - wins - losses
     pts_liquido = stats.get("pontos_liquido", 0)
-    brl_liquido = pts_liquido * 0.20
+    brl_liquido = stats.get("brl_liquido", pts_liquido * 0.10)
 
     print(f"\n=== RELATÓRIO BACKTEST DÓLAR ===")
     print(f"Perfil: {args.perfil}  |  CSV: {args.csv}")

@@ -22,6 +22,11 @@
     "horario_fim": "16:30",
     "dias_semana": [0, 1, 2, 3, 4]
   },
+  "seguranca": {
+    "exigir_dados_frescos": true,
+    "max_idade_minutos": 60,
+    "lock_instancia": true
+  },
   "risco": {
     "risk_mode": "isolated",
     "volume": 1,

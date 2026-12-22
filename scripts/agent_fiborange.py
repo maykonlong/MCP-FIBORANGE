@@ -28,7 +28,7 @@ from pathlib import Path
 from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from mock_fiborange_mcp import TICK_VALUE, _load_or_generate  # noqa: E402
+from mock_fiborange_mcp import _load_or_generate  # noqa: E402
 from ia_supervisor import autoriza, carregar_diretivas, limpar_memo, memo  # noqa: E402
 
 TIME_FMT = "%Y-%m-%d %H:%M"
@@ -88,6 +88,10 @@ class AgentConfig:
     fib_pullback: bool = True    # fib: entra no recuo de 38.2% do candle rompimento
     fib_nivel: float = 0.382     # fib: nível de recuo para entrada melhor
     fib_espera: int = 3          # candles aguardando o recuo
+    # --- integridade do backtest e contrato ---
+    tick_value: float = 0.20     # R$ por ponto (WIN mini); ver contracts.py
+    intrabar_conservador: bool = True  # assume stop antes de BE/alvo no mesmo candle
+    blackout_pre_horas: float = 0.5    # bloqueia também antes do evento
 
 # ---------------------------------------------------------------------------
 # 3. NOTÍCIAS / EVENTOS DE ALTO IMPACTO
@@ -105,14 +109,17 @@ def load_eventos() -> list[dict]:
     return data
 
 
-def em_blackout(dt: datetime, eventos: list[dict], janela_h: float) -> str | None:
-    """Rótulo do evento se dt estiver no blackout (janela + esteira pós-evento)."""
+def em_blackout(dt: datetime, eventos: list[dict], janela_h: float,
+                pre_horas: float = 0.0) -> str | None:
+    """Rótulo do evento se dt estiver no blackout (pré + janela + esteira)."""
     for ev in eventos:
         try:
             t0 = datetime.strptime(f"{ev['data']} {ev['inicio']}", TIME_FMT)
             t1 = datetime.strptime(f"{ev['data']} {ev['fim']}", TIME_FMT)
         except Exception:
             continue
+        if pre_horas > 0 and -pre_horas <= (dt - t0).total_seconds() / 3600.0 < 0:
+            return f"{ev['label']} (pre-evento)"
         if t0 <= dt <= t1:
             return ev["label"]
         if 0 <= (dt - t1).total_seconds() / 3600.0 < janela_h:
@@ -174,7 +181,8 @@ def run_agent_backtest(cfg: AgentConfig, hour_start: int = 0, hour_end: int = 24
     n = len(candles)
     ev = eventos if eventos is not None else load_eventos()
     trades: list[dict] = []
-    skips = {"sessao": 0, "volatilidade": 0, "blackout": 0, "score": 0}
+    skips = {"sessao": 0, "volatilidade": 0, "blackout": 0, "score": 0,
+             "fim_semana": 0}
     pnl_dia: dict[str, float] = {}
     pnl_semana: dict[str, float] = {}
     # --- camada 7: IA supervisora (Cline) — diretivas em tempo real ---
@@ -182,11 +190,18 @@ def run_agent_backtest(cfg: AgentConfig, hour_start: int = 0, hour_end: int = 24
     trades_por_dia: dict[str, int] = {}
     if limpar_memo_inicio:
         limpar_memo()
+    # pré-computa timestamps/horários (performance: evita strptime no loop)
+    dts = [datetime.strptime(c.time, TIME_FMT) for c in candles]
+    horas = [dt.strftime("%H:%M") for dt in dts]
 
     i = cfg.lookback
     while i < n - 1:
         c = candles[i]
-        t = datetime.strptime(c.time, TIME_FMT)
+        t = dts[i]
+        if t.weekday() >= 5:
+            skips["fim_semana"] += 1
+            i += 1
+            continue
         if not (hour_start <= t.hour < hour_end):
             i += 1
             continue
@@ -201,7 +216,7 @@ def run_agent_backtest(cfg: AgentConfig, hour_start: int = 0, hour_end: int = 24
             continue
 
         # --- camadas de decisão do agente ---
-        ok, _desc = hora_ok(t.strftime("%H:%M"))
+        ok, _desc = hora_ok(horas[i])
         if not ok:
             skips["sessao"] += 1
             i += 1
@@ -210,7 +225,7 @@ def run_agent_backtest(cfg: AgentConfig, hour_start: int = 0, hour_end: int = 24
             skips["volatilidade"] += 1
             i += 1
             continue
-        if em_blackout(t, ev, cfg.blackout_horas):
+        if em_blackout(t, ev, cfg.blackout_horas, cfg.blackout_pre_horas):
             skips["blackout"] += 1
             i += 1
             continue
@@ -319,15 +334,21 @@ def run_agent_backtest(cfg: AgentConfig, hour_start: int = 0, hour_end: int = 24
                     mfe = entry - k.low
                     melhor_hora = k.time
                 mae = max(mae, k.high - entry)
-            if datetime.strptime(k.time, TIME_FMT).strftime("%H:%M") >= FECHO_SESSAO:
+            if horas[j] >= FECHO_SESSAO:
                 exit_price, exit_j, motivo = k.close, j, "tempo"
             if j + 1 < n and candles[j + 1].time[:10] != k.time[:10]:
                 # último candle do dia — fecha tudo antes do fechamento (intraday)
                 exit_price, exit_j, motivo = k.close, j, "fim_dia"
                 break
             if side == "BUY":
-                # BE antecipado intrabar: se o candle TOCOU o nível de BE,
-                # move o stop ANTES de checar (evita whipsaw no mesmo candle)
+                # modo conservador: se o candle tocou o stop atual, assume que
+                # o stop veio ANTES de qualquer promoção de BE no mesmo candle.
+                if cfg.intrabar_conservador and k.low <= stop:
+                    exit_price, exit_j = stop, j
+                    motivo = "trailing" if trailing else ("be" if be_done else "stop")
+                    break
+                # BE/parcial: com volume=1 não há parcial (int(0.5)=0); o que
+                # atua é o "BE lock" em +be_buffer*R após tocar partial_at*R.
                 if not be_done and (k.high - entry) / R >= cfg.partial_at:
                     px = entry + cfg.partial_at * R
                     fechado = int(vol * cfg.partial_ratio)
@@ -362,7 +383,12 @@ def run_agent_backtest(cfg: AgentConfig, hour_start: int = 0, hour_end: int = 24
                     exit_price, exit_j, motivo = t2, j, "alvo2"
                     break
             else:
-                # BE antecipado intrabar (SELL)
+                # SELL: modo conservador checa o stop atual antes do BE
+                if cfg.intrabar_conservador and k.high >= stop:
+                    exit_price, exit_j = stop, j
+                    motivo = "trailing" if trailing else ("be" if be_done else "stop")
+                    break
+                # BE/parcial (SELL) — mesma observação sobre volume=1
                 if not be_done and (entry - k.low) / R >= cfg.partial_at:
                     px = entry - cfg.partial_at * R
                     fechado = int(vol * cfg.partial_ratio)
@@ -419,8 +445,11 @@ def run_agent_backtest(cfg: AgentConfig, hour_start: int = 0, hour_end: int = 24
             "mfe": round(mfe, 1),
             "melhor_hora": melhor_hora,
             "mae": round(mae, 1),
+            "R": round(R, 1),
             "pontos": round(pts, 1),
-            "brl": round(pts * TICK_VALUE, 2),
+            "r_multiplo": round(pts / R, 2) if R > 0 else 0.0,
+            "brl": round(pts * cfg.tick_value, 2),
+            "tick_value": cfg.tick_value,
             "resultado": "WIN" if pts > 0.01 else "LOSS" if pts < -0.01 else "BE",
         })
         trades_por_dia[dia] = trades_por_dia.get(dia, 0) + 1
@@ -434,11 +463,25 @@ def run_agent_backtest(cfg: AgentConfig, hour_start: int = 0, hour_end: int = 24
     losses = [t for t in trades if t["resultado"] == "LOSS"]
     bes = [t for t in trades if t["resultado"] == "BE"]
     por_hora: dict[str, dict] = {}
+    por_motivo: dict[str, dict] = {}
     for tr in trades:
         h = tr["gatilho"][11:13] + "h"
         por_hora.setdefault(h, {"n": 0, "pts": 0.0})
         por_hora[h]["n"] += 1
         por_hora[h]["pts"] += tr["pontos"]
+        m = tr["motivo"]
+        por_motivo.setdefault(m, {"n": 0, "pts": 0.0, "wins": 0, "losses": 0})
+        por_motivo[m]["n"] += 1
+        por_motivo[m]["pts"] += tr["pontos"]
+        if tr["resultado"] == "WIN":
+            por_motivo[m]["wins"] += 1
+        elif tr["resultado"] == "LOSS":
+            por_motivo[m]["losses"] += 1
+    gross_win = sum(t["pontos"] for t in wins)
+    gross_loss = sum(t["pontos"] for t in losses)
+    avg_win = (gross_win / len(wins)) if wins else 0.0
+    avg_loss = (gross_loss / len(losses)) if losses else 0.0
+    avg_r = (sum(t["r_multiplo"] for t in trades) / len(trades)) if trades else 0.0
     stats = {
         "candles": n,
         "periodo": f"{candles[0].time} -> {candles[-1].time}",
@@ -455,6 +498,12 @@ def run_agent_backtest(cfg: AgentConfig, hour_start: int = 0, hour_end: int = 24
         "pontos_liquido": round(sum(t["pontos"] for t in trades), 1),
         "brl_liquido": round(sum(t["brl"] for t in trades), 2),
         "custos_pts": round(len(trades) * cfg.custo_pts * cfg.volume, 1),
+        "win_rate_pct": round(100.0 * len(wins) / len(trades), 1) if trades else 0.0,
+        "profit_factor": round(gross_win / abs(gross_loss), 2) if gross_loss < 0 else None,
+        "expectancy_R": round(avg_r, 3),
+        "avg_win_pts": round(avg_win, 1),
+        "avg_loss_pts": round(avg_loss, 1),
+        "por_motivo": por_motivo,
         "por_hora": por_hora,
         "skips": skips,
         "eventos": len(ev),

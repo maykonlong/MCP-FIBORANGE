@@ -64,6 +64,16 @@ Ao final cria **`config/auto_trader.json`** — **contém seu TOKEN!** Ele está
 `.gitignore` e **NÃO deve ser commitado**. O template versionado (sem token) é
 `config/auto_trader.example.json`.
 
+**Recomendado (v5):** deixe `ia.api_key` vazio e use a variável de ambiente do
+provedor (`OPENROUTER_API_KEY`, `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, etc.).
+O vigilante aceita a chave via env sem gravá-la em disco.
+
+### Segurança operacional
+- `seguranca.exigir_dados_frescos`: bloqueia trades se o último candle estiver mais
+  velho que `max_idade_minutos` (padrão 60) em fontes ao vivo.
+- `seguranca.lock_instancia`: evita duas instâncias simultâneas (`logs/.auto_trader.lock`).
+- Estado salvo atomicamente; `--status` e `--selftest` mostram o frescor dos dados.
+
 ### Como obter o token
 - **OpenRouter (padrão):** crie uma conta em https://openrouter.ai e gere uma chave em https://openrouter.ai/keys.
 - **Claude/Anthropic:** crie uma conta em https://console.anthropic.com e
