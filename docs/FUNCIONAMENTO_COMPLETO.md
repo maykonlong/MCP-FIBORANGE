@@ -15,7 +15,7 @@ Yahoo/MT5  →  CSV (data/*.csv)  →  agent_fiborange.py (motor)  →  backtest
 
 - **Dados:** candles M15 (15 minutos) do Ibovespa (`^BVSP`) ou do WIN$N real.
 - **Motor:** `agent_fiborange.py` contém a classe `AgentConfig` (parâmetros), as funções de decisão (`hora_ok`, `em_blackout`, `score_gatilho`), e a função principal `run_agent_backtest(cfg, hour_start, hour_end)` que executa a simulação candle a candle.
-- **Perfis:** `conservador`, `assertivo`, `equilibrado` — cada um ajusta `partial_at`, `trail_at`, `fib_alvo`, etc.
+- **Perfis:** `conservador_55` (min_score 0.55), `equilibrado_50` (0.50, padrão atual), `assertivo_45` (0.45) — cada um ajusta `min_score`, `partial_at`, `trail_at`, `fib_alvo`, etc.
 - **Saída:** `logs/relatorio_<perfil>.txt` com resumo, tabela dia a dia e tabela de acumulado.
 
 ### 2. Mapa completo de arquivos e scripts
@@ -23,10 +23,10 @@ Yahoo/MT5  →  CSV (data/*.csv)  →  agent_fiborange.py (motor)  →  backtest
 
 | Parâmetro | Valor | Por quê |
 |-----------|-------|---------|
-| `lookback` | 15 candles | Média de 15 min |
+| `lookback` | 20 candles | Canal dos últimos 20 candles M15 |
 | `atr_min` / `atr_max` | 250–3000 pts | Filtra ruído / canal |
-| `min_score` | **0.55** | Só entra setup A+ (elimina perdedores) |
-| `partial_at` | 0.618 | BE parcial aos +0.618R |
+| `min_score` | 0.45 (base) → **0.55** no `conservador_55`, **0.50** no `equilibrado_50` | Só entra setups acima do score do perfil |
+| `partial_at` | 0.618 (conservador) / 0.50 (equilibrado) / 0.382 (assertivo) | BE parcial aos +X R |
 | `trail_at` | 0.8 | Trailing começa aos +0.8R |
 | `fib_alvo` | 1.618 | Alvo extensão 161.8% R |
 | `fib_alvo2` | 2.0 | Alvo 200% R |
@@ -43,9 +43,10 @@ Yahoo/MT5  →  CSV (data/*.csv)  →  agent_fiborange.py (motor)  →  backtest
 #### 📁 Raiz do projeto
 | Arquivo | O que é |
 |---------|---------|
-| `README.md` | Este documento — leia primeiro. |
-| `requirements.txt` | Vazio por design (100% stdlib). |
-| `.gitignore` | Ignora `logs/`, `data/*.csv`, tokens. |
+| `README.md` | Documento principal — leia primeiro. |
+| `LICENSE` | Licença MIT. |
+| `.gitignore` | Ignora `logs/`, `data/*.csv`, tokens e backups. |
+| `.gitattributes` | Normaliza fins de linha (LF; `.bat` em CRLF). |
 
 #### 📁 `config/`
 | Arquivo | O que é |

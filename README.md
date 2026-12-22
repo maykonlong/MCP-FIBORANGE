@@ -122,20 +122,22 @@ Todos os parâmetros da estratégia estão centralizados no `@dataclass AgentCon
 
 ## 🎭 Os 3 perfis de risco (`PERFIS` em `agent_fiborange.py`)
 
-O motor tem 3 perfis pré-configurados — escolha com `--perfil <nome>`. Eles alteram **apenas** alvos/trailing/proteção (risco e limites continuam R$ 50/R$ 100):
+O motor tem 3 perfis pré-configurados (com aliases explícitos do `min_score`) — escolha com `--perfil <nome>`. Risco e limites continuam R$ 50/R$ 100:
 
-| Parâmetro | `conservador` | `assertivo` | `equilibrado` |
+| Parâmetro | `conservador` / `conservador_55` | `assertivo` / `assertivo_45` | `equilibrado` / `equilibrado_50` |
 |---|---|---|---|
+| **min_score** | **0,55** | **0,45** | **0,50** |
 | Parcial (50%) aos | +0,618R | **+0,382R** | +0,50R |
 | BE (buffer) aos | +0,236R | +0,236R | +0,236R |
 | Trailing inicia aos | +1,0R | **+0,618R** | +0,80R |
-| Distância do trailing | 0,382R | **0,618R** (folgado) | 0,50R |
+| Distância do trailing | 0,382R | **+0,618R** (folgado) | 0,50R |
 | **Alvo 1** | 161,8%R | **261,8%R** | 200%R |
 | **Alvo 2** | 261,8%R | **423,6%R** | 323,6%R |
 | Protetor sai se recuar a | +0,1R | +0,1R | +0,15R |
 | Filosofia | sai cedo, garante lucro pequeno | **deixa o vencedor correr** | meio-termo |
 
-> **Recomendado: `assertivo`** — captura os grandes movimentos (MFE alto), que é onde a FIBORANGE mais lucra.
+> **Perfil padrão atual do `auto_trader`:** `equilibrado_50` (min_score 0,50, alvo 200%R).
+> O `assertivo` continua disponível para quem quer deixar o vencedor correr (alvo 261,8%R) com `min_score` 0,45.
 
 ---
 
@@ -166,11 +168,12 @@ cd MCP-FIBORANGE
 python scripts/baixar_dados_yahoo.py --range 60d   # gera data/WIN$N_M15.csv
 ```
 
-### Passo 2 — Backtest completo (perfil assertivo)
+### Passo 2 — Backtest completo
 ```bash
-python scripts/relatorio_acumulado.py --perfil assertivo
+python scripts/relatorio_acumulado.py --perfil assertivo   # relatório completo 60d
+python scripts/relatorio_janela.py --dias 10               # últimos 10 dias úteis (padrão: equilibrado_50)
 ```
-Gera `logs/relatorio_assertivo.txt` com: resumo geral, tabela **dia a dia** (entrada/saída, pts, R$, motivo, resultado, MFE) e tabela de **acumulado** (pts e R$ por dia + saldo).
+`relatorio_acumulado.py` gera `logs/relatorio_<perfil>.txt` com resumo geral, tabela **dia a dia** (entrada/saída, pts, R$, motivo, resultado, MFE) e tabela de **acumulado**. `relatorio_janela.py` mostra a janela recente (incluindo dias sem trade), drawdown e detalhe dos trades.
 
 ### Passo 3 — Teste rápido no terminal
 ```bash
@@ -209,7 +212,7 @@ python auto_trader.py --stop         # para com segurança (próximo ciclo)
 python auto_trader.py --selftest     # valida config/IA/dados sem operar
 ```
 
-- **Token para a IA:** Claude → https://console.anthropic.com · GPT → https://platform.openai.com
+- **Token para a IA:** Claude → https://console.anthropic.com · GPT → https://platform.openai.com · OpenRouter (padrão atual) → https://openrouter.ai/keys
 - O token fica em `config/auto_trader.json` (**gitignored — não commitar**).
 - Guia completo: [`docs/SISTEMA_AUTONOMO.md`](docs/SISTEMA_AUTONOMO.md).
 
@@ -237,8 +240,9 @@ Estado em `logs/auto_trader_state.json` · log em `logs/auto_trader.log` · memo
 ```
 MCP-FIBORANGE/
 ├── README.md                              ← este documento
-├── requirements.txt                       ← vazio por design (100% stdlib)
-├── .gitignore                             ← ignora logs/ e data/*.csv
+├── LICENSE                                ← MIT
+├── .gitattributes                         ← normaliza LF/CRLF
+├── .gitignore                             ← ignora logs/, data/*.csv, token e backups
 ├── config/
 │   ├── cline_mcp_settings.example.json    ← template de conexão MCP para o Cline
 │   ├── eventos_alto_impacto.json          ← calendário de eventos (EDITE com os reais!)
@@ -253,24 +257,49 @@ MCP-FIBORANGE/
 │   ├── relatorio_<perfil>.txt             ← relatórios de backtest
 │   └── memos_ia.json                      ← decisões do agente (para a IA auditar)
 └── scripts/
-    ├── agent_fiborange.py                   ← ⭐ MOTOR: regras, perfis, backtest
-    ├── auto_trader.py                    ← 🤖 VIGILANTE autônomo (loop + IA via API)
-    ├── mock_fiborange_mcp.py                ← dados + simulação de conta (MCP mock)
+    ├── agent_fiborange.py                 ← ⭐ MOTOR: regras, perfis, backtest
+    ├── agent_fiborange_dolar.py           ← variante para Dólar (BRL=X ×100k)
+    ├── auto_trader.py                     ← 🤖 VIGILANTE autônomo (loop + IA via API)
+    ├── mock_fiborange_mcp.py              ← dados + simulação de conta (MCP mock)
     ├── ia_supervisor.py                   ← camada de IA (diretivas + memo)
     ├── baixar_dados_yahoo.py              ← download M15 do ^BVSP (Yahoo)
+    ├── tradingview_csv.py                 ← importador de CSV do TradingView/MT5
+    ├── relatorio_janela.py                ← 👉 relatório dos últimos N dias úteis
+    ├── relatorio_trades.py                ← relatório tabular de trades (--ponto-real)
+    ├── relatorio_acumulado.py             ← relatório completo + acumulado
+    ├── relatorio_20dias*.py               ← quadros de 20 dias (WIN e Dólar)
+    ├── analise_dia.py / analise_semana.py / analise_perdas.py
     ├── backtest_diario.py                 ← relatório dia a dia resumido
     ├── backtest_agent.py                  ← compara desempenho por janela horária
-    ├── backtest_fiborange.py                ← backtest básico da metodologia
-    ├── relatorio_acumulado.py             ← relatório completo + acumulado
+    ├── backtest_fiborange.py              ← backtest básico da metodologia
+    ├── validar_60d.py / test_min_score.py ← validação de perfis e min_score
     ├── comparar_custos.py                 ← sensibilidade a custos/taxas
     ├── comparar_limites.py                ← cenários de stop/meta
     ├── validate_mt5_mcp.py                ← valida conexão MCP do MT5 (fase 2)
-    └── debug_gatilho.py                   ← diagnostica o porquê de cada entrada
+    ├── debug_gatilho.py                   ← diagnostica o porquê de cada entrada
+    └── start/stop/status_trader.bat       ← atalhos Windows do vigilante
+├── tests/
+│   └── test_fiborange.py                  ← testes unitários (unittest/stdlib)
+├── config.html                            ← gerador HTML de config do auto_trader
+└── .github/workflows/ci.yml               ← CI (compileall + unittest)
 ```
 
 ---
 
-## 📊 Resultados do backtest (60 dias · proxy ^BVSP · 1 contrato)
+## 📊 Resultados do backtest
+
+### Últimos 10 dias úteis (01–09/12/2026 · WIN proxy ^BVSP · 1 contrato)
+> Dados disponíveis até **09/12/2026** (`data/WIN$N_M15.csv`). Gerado por `python scripts/relatorio_janela.py --dias 10`.
+
+| Perfil | Trades | WIN/LOSS | Pontos | R$ líquido |
+|---|---|---|---|---|
+| `conservador_55` | 3 | 3/0 | +150,0 | **+R$ 30,00** |
+| `equilibrado_50` | 4 | 4/0 | +200,0 | **+R$ 40,00** |
+| `assertivo_45` | 6 | 6/0 | +482,2 | **+R$ 96,43** |
+
+Destaque: `04/12 16:00 SELL fim_dia +232,2 pts (+R$ 46,43)` no perfil 0.45; os demais saíram em `be` (+R$ 10 cada). No período completo do CSV (09/11–09/12): conservador **7W/0L +R$ 139,10**, eq50 **11W/0L +R$ 317,30**, assertivo45 **15W/0L +R$ 491,90**.
+
+### Histórico 60 dias (proxy ^BVSP · 1 contrato)
 
 > Última execução: **27/11/2026** · dados Yahoo M15 (01/09 → 27/11) · janela ~60d
 
@@ -421,14 +450,26 @@ O projeto está preparado para evoluir do **backtest** para o **pregão real** u
 | 5 | Conexão MCP com MT5 real + execução demo | 🔜 |
 | 6 | EA MQL5 espelhando as regras no Strategy Tester | 🔜 |
 | 7 | Vigilante de pregão (loop nas janelas da B3) — `auto_trader.py` | ✅ concluído |
-| 8 | CI/CD rodando os backtests a cada push | 🔜 |
+| 8 | CI (GitHub Actions) com `compileall` + testes unitários a cada push | ✅ concluído |
+| 9 | Testes de integração com CSV real do MT5 / Strategy Tester | 🔜 |
+
+---
+
+## 🧪 Testes e CI
+
+```bash
+python -m compileall -q scripts tests
+python -m unittest discover -s tests -v
+```
+
+A suíte usa apenas `unittest` (stdlib) e cobre perfis/min_score, regras de sessão/blackout/score, backtest sintético, isolamento do memo, CLI do Dólar e relatórios. O workflow `.github/workflows/ci.yml` roda em Python 3.11 e 3.12 a cada push/PR.
 
 ---
 
 ## 🤝 Como contribuir
 
 1. **Mantenha 100% stdlib** — é uma decisão de arquitetura (roda em qualquer máquina).
-2. **Teste antes:** `python scripts/agent_fiborange.py --selftest` + `relatorio_acumulado.py`.
+2. **Teste antes:** `python -m unittest discover -s tests -v` + `python scripts/agent_fiborange.py --selftest`.
 3. **Documente:** se adicionar parâmetro, explique no README (é o contrato de entendimento).
 4. Abra **issues** para bugs e **PRs** para melhorias.
 
@@ -436,6 +477,7 @@ O projeto está preparado para evoluir do **backtest** para o **pregão real** u
 
 ## 📜 Changelog
 
+- **v4 (22/12/2026):** correções de perfis (`min_score` explícito por nome: 0.55/0.50/0.45), `MOCK_DATA_CSV` resolvido em runtime, `--perfil` duplicado do agente Dólar corrigido, backtest não apaga mais `memos_ia.json` por padrão, `--ponto-real` no `relatorio_trades.py`, novo `relatorio_janela.py`, testes `unittest`, CI GitHub Actions, `.gitattributes`, `LICENSE` MIT e limpeza de artefatos temporários.
 - **v3 (27/11/2026):** Modo Sistema autônomo — `auto_trader.py` (vigilante de pregão que consulta a IA via API Anthropic/OpenAI e opera no mock) + documentação `docs/SISTEMA_AUTONOMO.md` + template `config/auto_trader.example.json`.
 - **v2 (26–27/11/2026):** BE antecipado intrabar (evita whipsaw) + filtro de reversão (protege lucro). Resultado passou de 38 trades (30W/8L, +R$ 1.928,61) para **37 trades (37W/0L, +R$ 2.088,52)** na janela 60d — **zero drawdown**.
 - **v1 (25/11/2026):** motor completo com 7 camadas de decisão, 3 perfis de risco, IA supervisora com diretivas, relatórios dia a dia + acumulado, comparador de custos e limites.

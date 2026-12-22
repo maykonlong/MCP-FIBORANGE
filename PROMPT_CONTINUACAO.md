@@ -1,5 +1,10 @@
 # 📋 PROMPT DE CONTINUAÇÃO — Projeto MCP-FIBORANGE
 
+> ⚠️ **DOCUMENTO HISTÓRICO (27/11/2026).** O checklist abaixo já foi executado e o
+> estado atual do projeto está no `README.md` (defaults `equilibrado_50` + OpenRouter,
+> `tradingview_csv.py`, testes/CI, correções de 22/12/2026). Use este arquivo apenas
+> como referência de contexto; não siga os itens marcados como pendentes.
+>
 > Cole este documento inteiro na nova janela do agente (Cline/Claude/Codex)
 > e peça: **"Execute o checklist abaixo até o fim, incluindo commit e push."**
 
@@ -43,13 +48,13 @@
 | `scripts/comparar_limites.py` | Cenários de risco |
 | `scripts/validate_mt5_mcp.py` | Valida MCP real do MetaTrader 5 (porta 22346) |
 | `scripts/debug_gatilho.py` | Diagnóstico de entradas |
-| `scripts/auto_trader.py` | ⚠️ Sistema autônomo — **está CORROMPIDO, recriar (ver item 4)** |
+| `scripts/auto_trader.py` | ✅ Sistema autônomo — recriado e funcionando (ver README/docs atuais) |
 
 ### 2.3 Pastas e configurações existentes
 ```
 MCP-FIBORANGE/
 ├── README.md                    # doc principal (já renomeado para FIBORANGE)
-├── requirements.txt             # sem deps (por design)
+├── LICENSE                      # MIT (sem requirements.txt: 100% stdlib)
 ├── .gitignore                   # ignora logs/, data/*.csv, .env, *.log
 ├── config/
 │   ├── cline_mcp_settings.example.json   # template MCP para o Cline
@@ -137,8 +142,10 @@ Um programa que ele **inicia, configura (perfil, token da IA, dados, conta) e de
 - **NÃO usar acentos fora de string literals problemáticos** — arquivo em UTF-8 é OK (mock já usa).
 - Ao editar arquivos grandes com a ferramenta de edição: **dividir em partes < 6000 caracteres** e **inserir SEMPRE no final do arquivo** (verificar último número de linha antes de inserir), para não corromper funções.
 
-### 4.3 Já existe um rascunho de `auto_trader.py` na pasta, MAS ELE ESTÁ CORROMPIDO
-As seções foram inseridas fora de ordem (a seção 2 "IA" ficou no meio da função `configurar()`). **Apague o arquivo e recrie do zero** seguindo a especificação acima, ou conserte movendo os blocos para a ordem certa. O esqueleto já possui: docstring, CONFIG_PADRAO, persistência, wizard, consulta_ia (_montar_prompt/_extrair_json), atualizar_dados, detectar_sinal, abrir_posicao, gerenciar_posicao — falta apenas o run_vigilante, status, para, selftest e main, e a REORDENAÇÃO/REPARO.
+### 4.3 (RESOLVIDO) `auto_trader.py` foi recriado e está funcional
+O estado atual inclui múltiplos símbolos (WIN/BRL=X), risco isolado/combinado,
+OpenRouter e `config.html`. Consulte o README e `docs/SISTEMA_AUTONOMO.md`
+(esta seção descreve apenas o problema histórico que originou o prompt).
 ---
 
 ## 5. TAREFAS ADICIONAIS (documentação completa)

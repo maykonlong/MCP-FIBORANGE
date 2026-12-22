@@ -3,7 +3,7 @@
 O **vigilante de pregão** é a evolução do projeto para o modo **Sistema**: em vez
 de um humano/IA operar manualmente, o `auto_trader.py` roda sozinho durante o
 horário da B3, atualiza os candles, detecta o gatilho FIBORANGE, consulta uma IA
-real (Anthropic/OpenAI) via API e executa no **mock (conta demo)** — tudo com
+real (OpenRouter/Anthropic/OpenAI/DeepSeek/Gemini/Cohere) via API e executa no **mock (conta demo)** — tudo com
 **100% stdlib** (sem pip).
 
 > ⚠️ **Comece SEMPRE em conta DEMO (mock).** O envio de ordens reais (MT5) ainda
@@ -50,12 +50,12 @@ python scripts/auto_trader.py --setup
 
 O assistente pergunta (aperte **Enter** para usar o padrão):
 
-1. **Perfil de risco** — `conservador` | `equilibrado` | `assertivo` (padrão).
+1. **Perfil de risco** — `conservador_55` | `moderado` | `equilibrado_50` (padrão) | `assertivo_45` | `agressivo` | `custom`.
 2. **Modo de execução** — `mock` (demo). `mt5` é reservado para o futuro.
 3. **Fonte de dados** — `csv` (usa `data/WIN$N_M15.csv`), `yahoo` (baixa ao vivo
    do Ibovespa `^BVSP`) ou `sintetico`.
-4. **IA supervisora** — `anthropic` | `openai` | `nenhum`.
-5. **Modelo** — ex.: `claude-sonnet-4-20250514` (Claude) ou `gpt-4o` (OpenAI).
+4. **IA supervisora** — `openrouter` (padrão) | `anthropic` | `openai` | `deepseek` | `gemini` | `cohere` | `nenhum`.
+5. **Modelo** — ex.: `openrouter/gpt-4o` (OpenRouter, padrão), `claude-sonnet-4-20250514` (Claude) ou `gpt-4o` (OpenAI).
 6. **TOKEN da IA** — cole sua chave (veja como obter abaixo).
 7. **Risco** — volume (contratos), stop diário (R$ 50) e meta diária (R$ 100).
 8. **Loop** — checar a cada N segundos, início/fim do horário.
@@ -65,6 +65,7 @@ Ao final cria **`config/auto_trader.json`** — **contém seu TOKEN!** Ele está
 `config/auto_trader.example.json`.
 
 ### Como obter o token
+- **OpenRouter (padrão):** crie uma conta em https://openrouter.ai e gere uma chave em https://openrouter.ai/keys.
 - **Claude/Anthropic:** crie uma conta em https://console.anthropic.com e
   gere uma chave de API em *API Keys*.
 - **OpenAI/GPT:** crie uma conta em https://platform.openai.com, adicione crédito
