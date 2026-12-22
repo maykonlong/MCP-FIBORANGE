@@ -157,6 +157,17 @@ python scripts/baixar_dados_yahoo.py --range 60d
 - Exporte do MetaTrader 5 (`Arquivo → Salvar como → CSV`), símbolo `WIN$N`.
 - Substitua `data/WIN$N_M15.csv`. O motor lê automaticamente o mesmo formato.
 - O arquivo `docs/SETUP_MT5_MCP.md` explica como conectar o MT5 real via MCP.
+
+### Calendário de eventos e feriados B3
+```bash
+python scripts/atualizar_eventos.py --dias 30
+python scripts/atualizar_eventos.py --de 2026-12-22 --ate 2027-03-31 --provedor regras
+python scripts/atualizar_eventos.py --de 2026-01-01 --ate 2027-12-31 --provedor regras --feriados
+```
+- **Provedores automáticos:** `TRADING_ECONOMICS_KEY`, `FINNHUB_KEY`/`FINNHUB_API_KEY` ou `FMP_API_KEY` (via env). Filtra Brasil/EUA e impacto alto, converte para horário B3 e grava `config/eventos_alto_impacto.json`.
+- **Fallback sem chave (`--provedor regras`):** gera aproximações de Payroll (1ª sexta), CPI EUA (~dia 12), IPCA (~dia 10) e FOMC 2026, marcadas com `"aprox": true`.
+- **Feriados B3:** `--feriados` gera `config/feriados_b3.json` (feriados nacionais + Carnaval/Paixão/Corpus Christi calculados pela Páscoa + vésperas 24/12 e 31/12). O motor e o `auto_trader` bloqueiam esses dias.
+- O `auto_trader` também aceita `buscar_noticias()` (RSS) como camada extra de contexto macro para a IA.
 ---
 
 ## 🚀 Como rodar (guia passo a passo)
@@ -267,6 +278,7 @@ MCP-FIBORANGE/
     ├── ia_supervisor.py                   ← camada de IA (diretivas + memo)
     ├── baixar_dados_yahoo.py              ← download M15 do ^BVSP (Yahoo)
     ├── tradingview_csv.py                 ← importador de CSV do TradingView/MT5
+    ├── atualizar_eventos.py               ← calendário (TE/Finnhub/FMP/regras) + feriados B3
     ├── validar_csv.py                     ← valida/limpa CSV (dedupe, grid M15, OHLC)
     ├── walk_forward.py                    ← validação out-of-sample cronológica
     ├── relatorio_janela.py                ← 👉 relatório dos últimos N dias úteis
@@ -491,6 +503,7 @@ A suíte usa apenas `unittest` (stdlib) e cobre perfis/min_score, regras de sess
 
 ## 📜 Changelog
 
+- **v6 (22/12/2026):** calendário dinâmico — `atualizar_eventos.py` (Trading Economics/Finnhub/FMP via env com fallback por regras aproximadas), feriados B3 calculados (`config/feriados_b3.json`) e bloqueio de feriados no motor/auto_trader.
 - **v5 (22/12/2026):** integridade do backtest — `intrabar_conservador=True` (pessimista), aviso/parcial com volume=1, filtro de fim de semana, blackout pré-evento, tick value por contrato (`contracts.py`), métricas por motivo/PF/expectancy em R, pré-computação de timestamps no loop; dados — loader robusto (dedupe/ordenação/validação), `validar_csv.py`; validação — `walk_forward.py`; auto_trader — frescor de dados, lock de instância, estado atômico, API key via env; testes ampliados (21) e docs atualizados.
 - **v4 (22/12/2026):** correções de perfis (`min_score` explícito por nome: 0.55/0.50/0.45), `MOCK_DATA_CSV` resolvido em runtime, `--perfil` duplicado do agente Dólar corrigido, backtest não apaga mais `memos_ia.json` por padrão, `--ponto-real` no `relatorio_trades.py`, novo `relatorio_janela.py`, testes `unittest`, CI GitHub Actions, `.gitattributes`, `LICENSE` MIT e limpeza de artefatos temporários.
 - **v3 (27/11/2026):** Modo Sistema autônomo — `auto_trader.py` (vigilante de pregão que consulta a IA via API Anthropic/OpenAI e opera no mock) + documentação `docs/SISTEMA_AUTONOMO.md` + template `config/auto_trader.example.json`.

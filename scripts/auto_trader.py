@@ -48,6 +48,7 @@ from mock_fiborange_mcp import (  # noqa: E402
 )
 from agent_fiborange import (  # noqa: E402
     FECHO_SESSAO,
+    eh_feriado,
     em_blackout,
     hora_ok,
     load_eventos,
@@ -595,9 +596,11 @@ def detectar_sinal(cfg: dict[str, Any], candles: list[Any],
     except Exception:
         return None
 
-    # 0) fim de semana
+    # 0) fim de semana / feriado B3
     if t.weekday() >= 5:
         return {"skip": "fim_semana", "desc": "fim de semana", "symbol": symbol}
+    if eh_feriado(t.strftime("%Y-%m-%d")):
+        return {"skip": "feriado", "desc": "feriado/sem pregão B3", "symbol": symbol}
 
     # 1) sessao B3
     ok, desc = hora_ok(t.strftime("%H:%M"))
@@ -870,6 +873,10 @@ def run_vigilante() -> int:
                 if agora.weekday() not in dias:
                     log(f"[VIGILANTE] Fora dos dias de operacao "
                         f"(weekday {agora.weekday()}). Aguardando 60s.")
+                    time.sleep(60)
+                    continue
+                if eh_feriado(agora.strftime("%Y-%m-%d")):
+                    log("[VIGILANTE] Feriado/sem pregao B3. Aguardando 60s.")
                     time.sleep(60)
                     continue
                 hhmm = agora.strftime("%H:%M")

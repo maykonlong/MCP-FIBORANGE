@@ -34,6 +34,7 @@ from ia_supervisor import autoriza, carregar_diretivas, limpar_memo, memo  # noq
 TIME_FMT = "%Y-%m-%d %H:%M"
 BASE_DIR = Path(__file__).resolve().parent.parent
 EVENTOS_JSON = BASE_DIR / "config" / "eventos_alto_impacto.json"
+FERIADOS_JSON = BASE_DIR / "config" / "feriados_b3.json"
 
 # ---------------------------------------------------------------------------
 # 1. TOROS HORÁRIOS DA B3 (futuro WIN: 09:00-17:25)
@@ -109,6 +110,29 @@ def load_eventos() -> list[dict]:
     return data
 
 
+def load_feriados() -> set[str]:
+    """Carrega datas sem pregão B3 (config/feriados_b3.json)."""
+    if not FERIADOS_JSON.exists():
+        return set()
+    try:
+        data = json.loads(FERIADOS_JSON.read_text(encoding="utf-8-sig"))
+    except Exception:
+        return set()
+    itens = data.get("feriados", []) if isinstance(data, dict) else data
+    out: set[str] = set()
+    for item in itens:
+        if isinstance(item, str):
+            out.add(item[:10])
+        elif isinstance(item, dict) and item.get("data"):
+            out.add(str(item["data"])[:10])
+    return out
+
+
+def eh_feriado(dia: str, feriados: set[str] | None = None) -> bool:
+    f = load_feriados() if feriados is None else feriados
+    return dia[:10] in f
+
+
 def em_blackout(dt: datetime, eventos: list[dict], janela_h: float,
                 pre_horas: float = 0.0) -> str | None:
     """Rótulo do evento se dt estiver no blackout (pré + janela + esteira)."""
@@ -181,8 +205,9 @@ def run_agent_backtest(cfg: AgentConfig, hour_start: int = 0, hour_end: int = 24
     n = len(candles)
     ev = eventos if eventos is not None else load_eventos()
     trades: list[dict] = []
+    feriados = load_feriados()
     skips = {"sessao": 0, "volatilidade": 0, "blackout": 0, "score": 0,
-             "fim_semana": 0}
+             "fim_semana": 0, "feriado": 0}
     pnl_dia: dict[str, float] = {}
     pnl_semana: dict[str, float] = {}
     # --- camada 7: IA supervisora (Cline) — diretivas em tempo real ---
@@ -193,6 +218,7 @@ def run_agent_backtest(cfg: AgentConfig, hour_start: int = 0, hour_end: int = 24
     # pré-computa timestamps/horários (performance: evita strptime no loop)
     dts = [datetime.strptime(c.time, TIME_FMT) for c in candles]
     horas = [dt.strftime("%H:%M") for dt in dts]
+    dias_str = [dt.strftime("%Y-%m-%d") for dt in dts]
 
     i = cfg.lookback
     while i < n - 1:
@@ -200,6 +226,10 @@ def run_agent_backtest(cfg: AgentConfig, hour_start: int = 0, hour_end: int = 24
         t = dts[i]
         if t.weekday() >= 5:
             skips["fim_semana"] += 1
+            i += 1
+            continue
+        if dias_str[i] in feriados:
+            skips["feriado"] += 1
             i += 1
             continue
         if not (hour_start <= t.hour < hour_end):

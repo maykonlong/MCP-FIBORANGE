@@ -68,6 +68,15 @@ Ao final cria **`config/auto_trader.json`** — **contém seu TOKEN!** Ele está
 provedor (`OPENROUTER_API_KEY`, `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, etc.).
 O vigilante aceita a chave via env sem gravá-la em disco.
 
+### Calendário de eventos / feriados
+```bash
+python scripts/atualizar_eventos.py --dias 30
+python scripts/atualizar_eventos.py --de 2026-12-22 --ate 2027-03-31 --provedor regras
+```
+Sem chave, use `--provedor regras` (aproximado, marcado `"aprox"`). Com chave em
+`TRADING_ECONOMICS_KEY`, `FINNHUB_KEY` ou `FMP_API_KEY`, o `--provedor auto` busca
+eventos reais de Brasil/EUA com impacto alto. `--feriados` gera `config/feriados_b3.json`.
+
 ### Segurança operacional
 - `seguranca.exigir_dados_frescos`: bloqueia trades se o último candle estiver mais
   velho que `max_idade_minutos` (padrão 60) em fontes ao vivo.

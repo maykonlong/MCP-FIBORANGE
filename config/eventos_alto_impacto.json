@@ -1,9 +1,567 @@
 {
-  "_nota": "EDITAR com os eventos reais (Copom, Fed, payroll, IPCA...). Datas abaixo sao EXEMPLOS. O agente bloqueia entradas na janela indicada e por blackout_horas (1h) depois do evento.",
+  "_nota": "Gerado por scripts/atualizar_eventos.py. Fonte: regras_aproximadas. Fontes 'aprox' são estimativas por regra — não são calendário oficial.",
+  "fonte": "regras_aproximadas",
+  "atualizado_em": "2026-12-22 17:14:04",
   "eventos": [
-    {"data": "2026-10-28", "inicio": "08:30", "fim": "09:30", "label": "IPCA (exemplo)"},
-    {"data": "2026-11-04", "inicio": "08:30", "fim": "09:30", "label": "Copom (exemplo)"},
-    {"data": "2026-11-06", "inicio": "09:00", "fim": "10:00", "label": "Payroll EUA (exemplo)"},
-    {"data": "2026-11-20", "inicio": "09:00", "fim": "10:00", "label": "Fed/FOMC (exemplo)"}
+    {
+      "data": "2026-01-02",
+      "inicio": "10:30",
+      "fim": "10:45",
+      "label": "Payroll EUA (aprox)",
+      "aprox": true
+    },
+    {
+      "data": "2026-01-12",
+      "inicio": "09:00",
+      "fim": "09:15",
+      "label": "IPCA (aprox)",
+      "aprox": true
+    },
+    {
+      "data": "2026-01-12",
+      "inicio": "10:30",
+      "fim": "10:45",
+      "label": "CPI EUA (aprox)",
+      "aprox": true
+    },
+    {
+      "data": "2026-01-28",
+      "inicio": "16:00",
+      "fim": "16:15",
+      "label": "FOMC decisão (aprox)",
+      "aprox": true
+    },
+    {
+      "data": "2026-02-06",
+      "inicio": "10:30",
+      "fim": "10:45",
+      "label": "Payroll EUA (aprox)",
+      "aprox": true
+    },
+    {
+      "data": "2026-02-10",
+      "inicio": "09:00",
+      "fim": "09:15",
+      "label": "IPCA (aprox)",
+      "aprox": true
+    },
+    {
+      "data": "2026-02-12",
+      "inicio": "10:30",
+      "fim": "10:45",
+      "label": "CPI EUA (aprox)",
+      "aprox": true
+    },
+    {
+      "data": "2026-03-06",
+      "inicio": "10:30",
+      "fim": "10:45",
+      "label": "Payroll EUA (aprox)",
+      "aprox": true
+    },
+    {
+      "data": "2026-03-10",
+      "inicio": "09:00",
+      "fim": "09:15",
+      "label": "IPCA (aprox)",
+      "aprox": true
+    },
+    {
+      "data": "2026-03-12",
+      "inicio": "09:30",
+      "fim": "09:45",
+      "label": "CPI EUA (aprox)",
+      "aprox": true
+    },
+    {
+      "data": "2026-03-18",
+      "inicio": "15:00",
+      "fim": "15:15",
+      "label": "FOMC decisão (aprox)",
+      "aprox": true
+    },
+    {
+      "data": "2026-04-03",
+      "inicio": "09:30",
+      "fim": "09:45",
+      "label": "Payroll EUA (aprox)",
+      "aprox": true
+    },
+    {
+      "data": "2026-04-10",
+      "inicio": "09:00",
+      "fim": "09:15",
+      "label": "IPCA (aprox)",
+      "aprox": true
+    },
+    {
+      "data": "2026-04-13",
+      "inicio": "09:30",
+      "fim": "09:45",
+      "label": "CPI EUA (aprox)",
+      "aprox": true
+    },
+    {
+      "data": "2026-04-29",
+      "inicio": "15:00",
+      "fim": "15:15",
+      "label": "FOMC decisão (aprox)",
+      "aprox": true
+    },
+    {
+      "data": "2026-05-01",
+      "inicio": "09:30",
+      "fim": "09:45",
+      "label": "Payroll EUA (aprox)",
+      "aprox": true
+    },
+    {
+      "data": "2026-05-11",
+      "inicio": "09:00",
+      "fim": "09:15",
+      "label": "IPCA (aprox)",
+      "aprox": true
+    },
+    {
+      "data": "2026-05-12",
+      "inicio": "09:30",
+      "fim": "09:45",
+      "label": "CPI EUA (aprox)",
+      "aprox": true
+    },
+    {
+      "data": "2026-06-05",
+      "inicio": "09:30",
+      "fim": "09:45",
+      "label": "Payroll EUA (aprox)",
+      "aprox": true
+    },
+    {
+      "data": "2026-06-10",
+      "inicio": "09:00",
+      "fim": "09:15",
+      "label": "IPCA (aprox)",
+      "aprox": true
+    },
+    {
+      "data": "2026-06-12",
+      "inicio": "09:30",
+      "fim": "09:45",
+      "label": "CPI EUA (aprox)",
+      "aprox": true
+    },
+    {
+      "data": "2026-06-17",
+      "inicio": "15:00",
+      "fim": "15:15",
+      "label": "FOMC decisão (aprox)",
+      "aprox": true
+    },
+    {
+      "data": "2026-07-03",
+      "inicio": "09:30",
+      "fim": "09:45",
+      "label": "Payroll EUA (aprox)",
+      "aprox": true
+    },
+    {
+      "data": "2026-07-10",
+      "inicio": "09:00",
+      "fim": "09:15",
+      "label": "IPCA (aprox)",
+      "aprox": true
+    },
+    {
+      "data": "2026-07-13",
+      "inicio": "09:30",
+      "fim": "09:45",
+      "label": "CPI EUA (aprox)",
+      "aprox": true
+    },
+    {
+      "data": "2026-07-29",
+      "inicio": "15:00",
+      "fim": "15:15",
+      "label": "FOMC decisão (aprox)",
+      "aprox": true
+    },
+    {
+      "data": "2026-08-07",
+      "inicio": "09:30",
+      "fim": "09:45",
+      "label": "Payroll EUA (aprox)",
+      "aprox": true
+    },
+    {
+      "data": "2026-08-10",
+      "inicio": "09:00",
+      "fim": "09:15",
+      "label": "IPCA (aprox)",
+      "aprox": true
+    },
+    {
+      "data": "2026-08-12",
+      "inicio": "09:30",
+      "fim": "09:45",
+      "label": "CPI EUA (aprox)",
+      "aprox": true
+    },
+    {
+      "data": "2026-09-04",
+      "inicio": "09:30",
+      "fim": "09:45",
+      "label": "Payroll EUA (aprox)",
+      "aprox": true
+    },
+    {
+      "data": "2026-09-10",
+      "inicio": "09:00",
+      "fim": "09:15",
+      "label": "IPCA (aprox)",
+      "aprox": true
+    },
+    {
+      "data": "2026-09-14",
+      "inicio": "09:30",
+      "fim": "09:45",
+      "label": "CPI EUA (aprox)",
+      "aprox": true
+    },
+    {
+      "data": "2026-09-16",
+      "inicio": "15:00",
+      "fim": "15:15",
+      "label": "FOMC decisão (aprox)",
+      "aprox": true
+    },
+    {
+      "data": "2026-10-02",
+      "inicio": "09:30",
+      "fim": "09:45",
+      "label": "Payroll EUA (aprox)",
+      "aprox": true
+    },
+    {
+      "data": "2026-10-12",
+      "inicio": "09:00",
+      "fim": "09:15",
+      "label": "IPCA (aprox)",
+      "aprox": true
+    },
+    {
+      "data": "2026-10-12",
+      "inicio": "09:30",
+      "fim": "09:45",
+      "label": "CPI EUA (aprox)",
+      "aprox": true
+    },
+    {
+      "data": "2026-10-28",
+      "inicio": "15:00",
+      "fim": "15:15",
+      "label": "FOMC decisão (aprox)",
+      "aprox": true
+    },
+    {
+      "data": "2026-11-06",
+      "inicio": "10:30",
+      "fim": "10:45",
+      "label": "Payroll EUA (aprox)",
+      "aprox": true
+    },
+    {
+      "data": "2026-11-10",
+      "inicio": "09:00",
+      "fim": "09:15",
+      "label": "IPCA (aprox)",
+      "aprox": true
+    },
+    {
+      "data": "2026-11-12",
+      "inicio": "10:30",
+      "fim": "10:45",
+      "label": "CPI EUA (aprox)",
+      "aprox": true
+    },
+    {
+      "data": "2026-12-04",
+      "inicio": "10:30",
+      "fim": "10:45",
+      "label": "Payroll EUA (aprox)",
+      "aprox": true
+    },
+    {
+      "data": "2026-12-09",
+      "inicio": "16:00",
+      "fim": "16:15",
+      "label": "FOMC decisão (aprox)",
+      "aprox": true
+    },
+    {
+      "data": "2026-12-10",
+      "inicio": "09:00",
+      "fim": "09:15",
+      "label": "IPCA (aprox)",
+      "aprox": true
+    },
+    {
+      "data": "2026-12-14",
+      "inicio": "10:30",
+      "fim": "10:45",
+      "label": "CPI EUA (aprox)",
+      "aprox": true
+    },
+    {
+      "data": "2027-01-01",
+      "inicio": "10:30",
+      "fim": "10:45",
+      "label": "Payroll EUA (aprox)",
+      "aprox": true
+    },
+    {
+      "data": "2027-01-11",
+      "inicio": "09:00",
+      "fim": "09:15",
+      "label": "IPCA (aprox)",
+      "aprox": true
+    },
+    {
+      "data": "2027-01-12",
+      "inicio": "10:30",
+      "fim": "10:45",
+      "label": "CPI EUA (aprox)",
+      "aprox": true
+    },
+    {
+      "data": "2027-02-05",
+      "inicio": "10:30",
+      "fim": "10:45",
+      "label": "Payroll EUA (aprox)",
+      "aprox": true
+    },
+    {
+      "data": "2027-02-10",
+      "inicio": "09:00",
+      "fim": "09:15",
+      "label": "IPCA (aprox)",
+      "aprox": true
+    },
+    {
+      "data": "2027-02-12",
+      "inicio": "10:30",
+      "fim": "10:45",
+      "label": "CPI EUA (aprox)",
+      "aprox": true
+    },
+    {
+      "data": "2027-03-05",
+      "inicio": "10:30",
+      "fim": "10:45",
+      "label": "Payroll EUA (aprox)",
+      "aprox": true
+    },
+    {
+      "data": "2027-03-10",
+      "inicio": "09:00",
+      "fim": "09:15",
+      "label": "IPCA (aprox)",
+      "aprox": true
+    },
+    {
+      "data": "2027-03-12",
+      "inicio": "10:30",
+      "fim": "10:45",
+      "label": "CPI EUA (aprox)",
+      "aprox": true
+    },
+    {
+      "data": "2027-04-02",
+      "inicio": "09:30",
+      "fim": "09:45",
+      "label": "Payroll EUA (aprox)",
+      "aprox": true
+    },
+    {
+      "data": "2027-04-12",
+      "inicio": "09:00",
+      "fim": "09:15",
+      "label": "IPCA (aprox)",
+      "aprox": true
+    },
+    {
+      "data": "2027-04-12",
+      "inicio": "09:30",
+      "fim": "09:45",
+      "label": "CPI EUA (aprox)",
+      "aprox": true
+    },
+    {
+      "data": "2027-05-07",
+      "inicio": "09:30",
+      "fim": "09:45",
+      "label": "Payroll EUA (aprox)",
+      "aprox": true
+    },
+    {
+      "data": "2027-05-10",
+      "inicio": "09:00",
+      "fim": "09:15",
+      "label": "IPCA (aprox)",
+      "aprox": true
+    },
+    {
+      "data": "2027-05-12",
+      "inicio": "09:30",
+      "fim": "09:45",
+      "label": "CPI EUA (aprox)",
+      "aprox": true
+    },
+    {
+      "data": "2027-06-04",
+      "inicio": "09:30",
+      "fim": "09:45",
+      "label": "Payroll EUA (aprox)",
+      "aprox": true
+    },
+    {
+      "data": "2027-06-10",
+      "inicio": "09:00",
+      "fim": "09:15",
+      "label": "IPCA (aprox)",
+      "aprox": true
+    },
+    {
+      "data": "2027-06-14",
+      "inicio": "09:30",
+      "fim": "09:45",
+      "label": "CPI EUA (aprox)",
+      "aprox": true
+    },
+    {
+      "data": "2027-07-02",
+      "inicio": "09:30",
+      "fim": "09:45",
+      "label": "Payroll EUA (aprox)",
+      "aprox": true
+    },
+    {
+      "data": "2027-07-12",
+      "inicio": "09:00",
+      "fim": "09:15",
+      "label": "IPCA (aprox)",
+      "aprox": true
+    },
+    {
+      "data": "2027-07-12",
+      "inicio": "09:30",
+      "fim": "09:45",
+      "label": "CPI EUA (aprox)",
+      "aprox": true
+    },
+    {
+      "data": "2027-08-06",
+      "inicio": "09:30",
+      "fim": "09:45",
+      "label": "Payroll EUA (aprox)",
+      "aprox": true
+    },
+    {
+      "data": "2027-08-10",
+      "inicio": "09:00",
+      "fim": "09:15",
+      "label": "IPCA (aprox)",
+      "aprox": true
+    },
+    {
+      "data": "2027-08-12",
+      "inicio": "09:30",
+      "fim": "09:45",
+      "label": "CPI EUA (aprox)",
+      "aprox": true
+    },
+    {
+      "data": "2027-09-03",
+      "inicio": "09:30",
+      "fim": "09:45",
+      "label": "Payroll EUA (aprox)",
+      "aprox": true
+    },
+    {
+      "data": "2027-09-10",
+      "inicio": "09:00",
+      "fim": "09:15",
+      "label": "IPCA (aprox)",
+      "aprox": true
+    },
+    {
+      "data": "2027-09-13",
+      "inicio": "09:30",
+      "fim": "09:45",
+      "label": "CPI EUA (aprox)",
+      "aprox": true
+    },
+    {
+      "data": "2027-10-01",
+      "inicio": "09:30",
+      "fim": "09:45",
+      "label": "Payroll EUA (aprox)",
+      "aprox": true
+    },
+    {
+      "data": "2027-10-11",
+      "inicio": "09:00",
+      "fim": "09:15",
+      "label": "IPCA (aprox)",
+      "aprox": true
+    },
+    {
+      "data": "2027-10-12",
+      "inicio": "09:30",
+      "fim": "09:45",
+      "label": "CPI EUA (aprox)",
+      "aprox": true
+    },
+    {
+      "data": "2027-11-05",
+      "inicio": "09:30",
+      "fim": "09:45",
+      "label": "Payroll EUA (aprox)",
+      "aprox": true
+    },
+    {
+      "data": "2027-11-10",
+      "inicio": "09:00",
+      "fim": "09:15",
+      "label": "IPCA (aprox)",
+      "aprox": true
+    },
+    {
+      "data": "2027-11-12",
+      "inicio": "10:30",
+      "fim": "10:45",
+      "label": "CPI EUA (aprox)",
+      "aprox": true
+    },
+    {
+      "data": "2027-12-03",
+      "inicio": "10:30",
+      "fim": "10:45",
+      "label": "Payroll EUA (aprox)",
+      "aprox": true
+    },
+    {
+      "data": "2027-12-10",
+      "inicio": "09:00",
+      "fim": "09:15",
+      "label": "IPCA (aprox)",
+      "aprox": true
+    },
+    {
+      "data": "2027-12-13",
+      "inicio": "10:30",
+      "fim": "10:45",
+      "label": "CPI EUA (aprox)",
+      "aprox": true
+    }
   ]
 }

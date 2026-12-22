@@ -8,7 +8,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
-from datetime import datetime
+from datetime import date, datetime
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -16,6 +16,7 @@ SCRIPTS = ROOT / "scripts"
 sys.path.insert(0, str(SCRIPTS))
 
 import agent_fiborange as ag  # noqa: E402
+import atualizar_eventos as ae  # noqa: E402
 import auto_trader  # noqa: E402
 import contracts  # noqa: E402
 import ia_supervisor  # noqa: E402
@@ -201,6 +202,62 @@ class TestBacktest(unittest.TestCase):
         ag.run_agent_backtest(self._cfg(), 0, 24, eventos=[], limpar_memo_inicio=True)
         conteudo = ia_supervisor.MEMO_JSON.read_text(encoding="utf-8")
         self.assertNotIn('"sentinel": true', conteudo)
+
+
+class TestCalendario(unittest.TestCase):
+    def test_regras_aproximadas_por_intervalo(self) -> None:
+        ev = ae.buscar_regras(date(2027, 1, 1), date(2027, 1, 31))
+        labels = [e["label"] for e in ev]
+        self.assertTrue(any("Payroll" in x for x in labels))
+        self.assertTrue(any("CPI" in x for x in labels))
+        self.assertTrue(any("IPCA" in x for x in labels))
+        self.assertTrue(all(e.get("aprox") for e in ev))
+        datas = [(e["data"], e["inicio"], e["label"]) for e in ev]
+        self.assertEqual(datas, sorted(datas))
+
+    def test_tradingeconomics_normaliza_fuso_e_filtra(self) -> None:
+        payload = [
+            {"Country": "United States", "Importance": 3, "Event": "CPI",
+             "Date": "2026-12-04T08:30:00-05:00"},
+            {"Country": "United States", "Importance": 1, "Event": "Low",
+             "Date": "2026-12-04T09:00:00-05:00"},
+            {"Country": "Germany", "Importance": 3, "Event": "Outro",
+             "Date": "2026-12-04T08:30:00-05:00"},
+        ]
+        orig = ae._get_json
+        ae._get_json = lambda *a, **k: payload
+        os.environ["TRADING_ECONOMICS_KEY"] = "x"
+        try:
+            ev = ae.buscar_tradingeconomics(date(2026, 12, 1), date(2026, 12, 31))
+        finally:
+            ae._get_json = orig
+            os.environ.pop("TRADING_ECONOMICS_KEY", None)
+        self.assertEqual(len(ev), 1)
+        self.assertEqual(ev[0]["data"], "2026-12-04")
+        self.assertEqual(ev[0]["inicio"], "10:30")
+        self.assertIn("CPI", ev[0]["label"])
+
+    def test_feriados_b3_2026(self) -> None:
+        fer = {r["data"] for r in ae.feriados_b3([2026])}
+        self.assertIn("2026-02-16", fer)  # Carnaval
+        self.assertIn("2026-02-17", fer)
+        self.assertIn("2026-04-03", fer)  # Paixão
+        self.assertIn("2026-12-25", fer)
+        self.assertIn("2026-12-31", fer)
+
+    def test_backtest_ignora_feriado(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            csv_h = Path(td) / "natal.csv"
+            _escrever_csv(csv_h, dia="2026-12-25")  # feriado B3
+            os.environ["MOCK_DATA_CSV"] = str(csv_h)
+            try:
+                cfg = ag.AgentConfig()
+                cfg.lookback = 1
+                trades, stats = ag.run_agent_backtest(cfg, 0, 24, eventos=[])
+            finally:
+                os.environ.pop("MOCK_DATA_CSV", None)
+            self.assertEqual(trades, [])
+            self.assertGreater(stats["skips"]["feriado"], 0)
 
 
 class TestDadosEAutoTrader(unittest.TestCase):

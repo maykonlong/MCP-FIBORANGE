@@ -55,7 +55,8 @@ Yahoo/MT5  →  CSV (data/*.csv)  →  agent_fiborange.py (motor)  →  backtest
 | `ia_supervisor.json` | Diretivas da IA supervisora: `modo`, `vetar_direcao`, `max_trades_dia`, `fator_volume`. |
 | `auto_trader.json` | Config do vigilante autônomo (token da IA, perfil, risco). **Contém token — não commitar!** |
 | `auto_trader.example.json` | Template do vigilante (sem token). |
-| `eventos_alto_impacto.json` | Calendário de eventos (EDITE com os reais). |
+| `eventos_alto_impacto.json` | Calendário de eventos (gerado por `atualizar_eventos.py`; fontes API ou regras `aprox`). |
+| `feriados_b3.json` | Feriados/dias sem pregão B3 (gerado por `atualizar_eventos.py --feriados`). |
 | `cline_mcp_settings.example.json` | Template MCP para Cline. |
 
 #### 📁 `data/` (gitignored)

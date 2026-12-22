@@ -1,0 +1,129 @@
+{
+  "_nota": "Feriados nacionais + dias sem pregão B3 (gerado por atualizar_eventos.py).",
+  "anos": [
+    2026,
+    2027
+  ],
+  "feriados": [
+    {
+      "data": "2026-01-01",
+      "feriado": "Confraternização Universal"
+    },
+    {
+      "data": "2026-02-16",
+      "feriado": "Carnaval (segunda)"
+    },
+    {
+      "data": "2026-02-17",
+      "feriado": "Carnaval (terça)"
+    },
+    {
+      "data": "2026-04-03",
+      "feriado": "Sexta-feira da Paixão"
+    },
+    {
+      "data": "2026-04-21",
+      "feriado": "Tiradentes"
+    },
+    {
+      "data": "2026-05-01",
+      "feriado": "Dia do Trabalho"
+    },
+    {
+      "data": "2026-06-04",
+      "feriado": "Corpus Christi"
+    },
+    {
+      "data": "2026-09-07",
+      "feriado": "Independência"
+    },
+    {
+      "data": "2026-10-12",
+      "feriado": "Nossa Senhora Aparecida"
+    },
+    {
+      "data": "2026-11-02",
+      "feriado": "Finados"
+    },
+    {
+      "data": "2026-11-15",
+      "feriado": "Proclamação da República"
+    },
+    {
+      "data": "2026-11-20",
+      "feriado": "Consciência Negra"
+    },
+    {
+      "data": "2026-12-24",
+      "feriado": "Véspera de Natal (sem pregão B3)"
+    },
+    {
+      "data": "2026-12-25",
+      "feriado": "Natal"
+    },
+    {
+      "data": "2026-12-31",
+      "feriado": "Véspera de Ano Novo (sem pregão B3)"
+    },
+    {
+      "data": "2027-01-01",
+      "feriado": "Confraternização Universal"
+    },
+    {
+      "data": "2027-02-08",
+      "feriado": "Carnaval (segunda)"
+    },
+    {
+      "data": "2027-02-09",
+      "feriado": "Carnaval (terça)"
+    },
+    {
+      "data": "2027-03-26",
+      "feriado": "Sexta-feira da Paixão"
+    },
+    {
+      "data": "2027-04-21",
+      "feriado": "Tiradentes"
+    },
+    {
+      "data": "2027-05-01",
+      "feriado": "Dia do Trabalho"
+    },
+    {
+      "data": "2027-05-27",
+      "feriado": "Corpus Christi"
+    },
+    {
+      "data": "2027-09-07",
+      "feriado": "Independência"
+    },
+    {
+      "data": "2027-10-12",
+      "feriado": "Nossa Senhora Aparecida"
+    },
+    {
+      "data": "2027-11-02",
+      "feriado": "Finados"
+    },
+    {
+      "data": "2027-11-15",
+      "feriado": "Proclamação da República"
+    },
+    {
+      "data": "2027-11-20",
+      "feriado": "Consciência Negra"
+    },
+    {
+      "data": "2027-12-24",
+      "feriado": "Véspera de Natal (sem pregão B3)"
+    },
+    {
+      "data": "2027-12-25",
+      "feriado": "Natal"
+    },
+    {
+      "data": "2027-12-31",
+      "feriado": "Véspera de Ano Novo (sem pregão B3)"
+    }
+  ]
+}
