@@ -10,10 +10,20 @@ logs/
 
 # Config do vigilante autônomo contém o TOKEN da IA — NUNCA commitar
 config/auto_trader.json
+config/*.bak
+*.bak
 
 # Dados brutos baixados (evita subir CSVs grandes/parciais)
 data/*.csv
 data/WIN$N_*.csv
+
+# Artefatos temporários de análise/backtest
+_tmp_*
+_tmp*
+_10d_*
+_bt_*
+_out.txt
+_prep.txt
 
 # IDE / SO
 .vscode/

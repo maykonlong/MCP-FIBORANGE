@@ -1,0 +1,11 @@
+# Normaliza fins de linha no repositório (evita diffs gigantes por CRLF/LF)
+* text=auto eol=lf
+
+# Scripts de lote do Windows precisam de CRLF
+*.bat text eol=crlf
+
+# Arquivos binários
+*.png binary
+*.jpg binary
+*.pcap binary
+*.pdf binary
