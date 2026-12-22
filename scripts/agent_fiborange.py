@@ -168,7 +168,8 @@ def score_gatilho(c: Any, size: float) -> float:
 # 5. ENGINE — simulação com gestão inteligente de posição
 # ---------------------------------------------------------------------------
 def run_agent_backtest(cfg: AgentConfig, hour_start: int = 0, hour_end: int = 24,
-                       eventos: list[dict] | None = None) -> tuple[list[dict], dict]:
+                       eventos: list[dict] | None = None,
+                       limpar_memo_inicio: bool = False) -> tuple[list[dict], dict]:
     candles = _load_or_generate()
     n = len(candles)
     ev = eventos if eventos is not None else load_eventos()
@@ -179,7 +180,8 @@ def run_agent_backtest(cfg: AgentConfig, hour_start: int = 0, hour_end: int = 24
     # --- camada 7: IA supervisora (Cline) — diretivas em tempo real ---
     sup = carregar_diretivas()
     trades_por_dia: dict[str, int] = {}
-    limpar_memo()
+    if limpar_memo_inicio:
+        limpar_memo()
 
     i = cfg.lookback
     while i < n - 1:
@@ -471,8 +473,10 @@ def run_agent_backtest(cfg: AgentConfig, hour_start: int = 0, hour_end: int = 24
 # PERFIS DE TRADING (salvos — escolha com --perfil)
 # ---------------------------------------------------------------------------
 def perfil_conservador() -> AgentConfig:
-    """Padrão atual: risco R$ 50, alvo 161.8% do risco, sai cedo e garante."""
-    return AgentConfig()
+    """Conservador: risco R$ 50, alvo 161.8% do risco, sai cedo e garante."""
+    cfg = AgentConfig()
+    cfg.min_score = 0.55
+    return cfg
 
 
 def perfil_assertivo() -> AgentConfig:
@@ -484,6 +488,7 @@ def perfil_assertivo() -> AgentConfig:
       - trailing começa aos +61.8%R com distância folgada (61.8%R)
     """
     cfg = AgentConfig()
+    cfg.min_score = 0.45
     cfg.partial_at = 0.382      # fecha 50% da mão aos +38.2%R (lucro garantido)
     cfg.be_buffer = 0.236       # BE aos +23.6%R
     cfg.trail_at = 0.618        # trailing começa aos +61.8%R
@@ -498,6 +503,7 @@ def perfil_assertivo() -> AgentConfig:
 def perfil_equilibrado() -> AgentConfig:
     """Meio-termo: alvo 200% do risco com trailing moderado."""
     cfg = AgentConfig()
+    cfg.min_score = 0.50
     cfg.partial_at = 0.50
     cfg.be_buffer = 0.236
     cfg.trail_at = 0.8

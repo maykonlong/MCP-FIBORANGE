@@ -56,7 +56,6 @@ from agent_fiborange import (  # noqa: E402
 from ia_supervisor import (  # noqa: E402
     DIRETIVAS_PADRAO,
     carregar_diretivas,
-    limpar_memo,
     memo,
 )
 
@@ -496,7 +495,7 @@ def detectar_sinal(cfg: dict[str, Any], candles: list[Any],
     """Verifica o ultimo candle fechado para `symbol`: sessao, volatilidade,
     blackout, score, tendencia. Retorna o sinal (lado, preco, canal, score)
     ou um dict com 'skip' quando bloqueado."""
-    cfg_agent = perfil(cfg.get("perfil", "assertivo"))
+    cfg_agent = perfil(cfg.get("perfil", "equilibrado_50"))
     n = len(candles)
     if n < cfg_agent.lookback + 2:
         return None

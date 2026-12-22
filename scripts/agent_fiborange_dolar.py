@@ -22,6 +22,7 @@ import argparse
 import csv
 import os
 import sys
+import tempfile
 from datetime import datetime
 from pathlib import Path
 
@@ -86,9 +87,13 @@ def run_dolar_backtest(
 
     if scale is not None and scale != 1.0:
         rows = carregar_csv_dolar(csv_path, scale=scale)
-        tmp_path = str(Path(csv_path).with_suffix("")) + "_scaled_tmp.csv"
-        with open(tmp_path, "w", newline="", encoding="utf-8-sig") as f:
-            w = csv.DictWriter(f, fieldnames=["time", "open", "high", "low", "close", "volume"])
+        tmp = tempfile.NamedTemporaryFile(
+            mode="w", suffix=".csv", prefix="fiborange_dolar_",
+            delete=False, newline="", encoding="utf-8-sig",
+        )
+        tmp_path = tmp.name
+        with tmp:
+            w = csv.DictWriter(tmp, fieldnames=["time", "open", "high", "low", "close", "volume"])
             w.writeheader()
             for r in rows:
                 w.writerow({
@@ -237,23 +242,16 @@ if __name__ == "__main__":
     ap.add_argument(
         "--perfil",
         type=str,
-        default="assertivo",
-        choices=["conservador", "assertivo", "equilibrado"],
-        help="Perfil de risco",
-    )
-    ap.add_argument(
-        "--perfil",
-        type=str,
         default="dolar_assertivo",
         choices=[
             "dolar_conservador",
             "dolar_assertivo",
             "dolar_equilibrado",
             "conservador",
-            "assertivo",
             "equilibrado",
+            "assertivo",
         ],
-        help="Perfil de risco (dolar_*: para BRL=X / conservador/assertivo/equilibrado: agente geral)",
+        help="Perfil de risco (dolar_*: para BRL=X / conservador/equilibrado/assertivo: agente geral)",
     )
     ap.add_argument(
         "--scale",
@@ -283,7 +281,6 @@ if __name__ == "__main__":
         csv_escalado, perfil_nome=args.perfil, scale=args.scale
     )
 
-    custo_trade = stats.get("custo_pts", 0)
     total_trades = len(trades)
     wins = sum(1 for t in trades if t.get("resultado") == "WIN")
     losses = sum(1 for t in trades if t.get("resultado") == "LOSS")

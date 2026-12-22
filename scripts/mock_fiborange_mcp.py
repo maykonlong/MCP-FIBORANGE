@@ -41,6 +41,11 @@ from typing import Any
 # ---------------------------------------------------------------------------
 BASE_DIR = Path(__file__).resolve().parent.parent
 DATA_CSV = Path(os.environ.get("MOCK_DATA_CSV", BASE_DIR / "data" / "WIN$N_M15.csv"))
+
+
+def _data_csv_path() -> Path:
+    """Resolve o CSV de dados em tempo de execução (respeita MOCK_DATA_CSV)."""
+    return Path(os.environ.get("MOCK_DATA_CSV", DATA_CSV))
 SYMBOL = "WIN$N"
 POINT = 5.0            # 1 ponto do WIN = R$ 0,20 por minicontrato; tick de 5 pts
 TICK_VALUE = 0.20      # R$ por ponto no minicontrato (WIN)
@@ -111,9 +116,10 @@ def _generate_synthetic(n: int = 600) -> list[Candle]:
 
 
 def _load_or_generate() -> list[Candle]:
-    if DATA_CSV.exists():
+    data_csv = _data_csv_path()
+    if data_csv.exists():
         out: list[Candle] = []
-        with open(DATA_CSV, newline="", encoding="utf-8-sig") as f:
+        with open(data_csv, newline="", encoding="utf-8-sig") as f:
             reader = csv.DictReader(f)
             for row in reader:
                 # aceita CSV estilo MT5 (<DATE>,<TIME>,...) ou simples (time,open,...)

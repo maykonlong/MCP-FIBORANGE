@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<title>Iniciar Vigilante</title>
+<style>
+body{font-family:system-ui,sans-serif;background:#0f1419;color:#e6edf3;display:flex;align-items:center;justify-content:center;height:100vh;margin:0}
+.card{background:#1a212b;border:1px solid #2d3a4a;border-radius:12px;padding:28px;max-width:520px;text-align:center}
+.btn{background:#3fb950;color:#fff;border:none;border-radius:8px;padding:13px 24px;font-size:1rem;font-weight:700;cursor:pointer;margin-top:14px}
+code{background:#21262d;padding:2px 6px;border-radius:4px}
+ small{color:#8b98a9}
+</style>
+</head>
+<body>
+<div class="card">
+  <h2>▶ Iniciar Vigilante FIBORANGE</h2>
+  <p>Use o arquivo <strong>.bat</strong> — navegadores modernos não podem lançar processos diretamente (segurança).</p>
+  <p><small>Comando:</small> <code>cd scripts &amp;&amp; python auto_trader.py --run</code></p>
+  <button class="btn" id="btn-bat">Baixar start_trader.bat</button>
+</div>
+<script>
+document.getElementById('btn-bat').onclick=function(){
+  var bat='@echo off\r\ncd /d %~dp0\r\npython auto_trader.py --run\r\npause';
+  var blob=new Blob([bat],{type:'text/plain'});
+  var url=URL.createObjectURL(blob);
+  var a=document.createElement('a');a.href=url;a.download='start_trader.bat';a.click();
+  URL.revokeObjectURL(url);
+};
+</script>
+</body>
+</html>
