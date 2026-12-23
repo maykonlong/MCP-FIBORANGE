@@ -122,7 +122,7 @@ footer a{color:var(--info)}
     <h2>IA Supervisora (API real) <span class="tag">anthropic/openai</span></h2>
     <p class="hint">Chave da API e parâmetros da IA que autoriza/ajusta operações.</p>
     <div class="grid2">
-      <div class="field"><label>Provedor <span class="tip"><span class="tip-text">Provedor da IA Supervisora: <b>Anthropic</b> (Claude); <b>OpenAI</b> (GPT); <b>OpenRouter</b> = gateway multi-modelo (gratuito com limites); <b>DeepSeek</b> (open-source, gratuito via API); <b>Gemini</b> (Google); <b>Cohere</b>; <b>Nenhum</b> = usa apenas diretivas manuais (config/ia_supervisor.json).</span></span></label><select id="ia_provedor" data-path="ia.provedor"><option value="anthropic">Anthropic (Claude)</option><option value="openai" selected>OpenAI (GPT)</option><option value="openrouter" selected>OpenRouter (multi-modelo)</option><option value="deepseek">DeepSeek</option><option value="gemini">Google Gemini</option><option value="cohere">Cohere</option><option value="nenhum">Nenhum (manual)</option></select></div>
+      <div class="field"><label>Provedor <span class="tip"><span class="tip-text">Provedor da IA Supervisora: <b>Anthropic</b> (Claude); <b>OpenAI</b> (GPT); <b>OpenRouter</b> = gateway multi-modelo (gratuito com limites); <b>DeepSeek</b> (open-source, gratuito via API); <b>Gemini</b> (Google); <b>Cohere</b>; <b>Nenhum</b> = usa apenas diretivas manuais (config/ia_supervisor.json).</span></span></label><select id="ia_provedor" data-path="ia.provedor"><option value="anthropic">Anthropic (Claude)</option><option value="openai">OpenAI (GPT)</option><option value="openrouter" selected>OpenRouter (multi-modelo)</option><option value="opencode">OpenCode</option><option value="deepseek">DeepSeek</option><option value="gemini">Google Gemini</option><option value="cohere">Cohere</option><option value="nenhum">Nenhum (manual)</option></select></div>
       <div class="field"><label>Modelo <span class="tip"><span class="tip-text">Lista carregada direto da API do provedor (botão "Carregar modelos da API"). Você também pode digitar/colar qualquer ID de modelo.</span></span></label><select id="ia_modelo" data-path="ia.modelo"></select><input type="text" id="ia_modelo_manual" placeholder="ou cole o ID do modelo (ex.: openai/gpt-4o)" style="margin-top:6px"><button class="btn-ghost btn-small" id="carregar-modelos" style="margin-top:6px">Carregar modelos da API</button></div>
       <div class="field"><label>URL da API <span class="tip"><span class="tip-text">Opcional para provedores que usam endpoint próprio (openai, openrouter, deepseek, gemini, cohere). Deixe vazio para usar o padrão do provedor.</span></span></label><input type="text" id="ia_url" data-path="ia.url" placeholder="vazio = padrão do provedor"></div>
       <div class="field"><label>API Key</label><input type="password" id="ia_api_key" data-path="ia.api_key" placeholder="sk-..."><label style="display:flex;align-items:center;gap:6px;font-size:.78rem;color:var(--mu);margin-top:6px"><input type="checkbox" id="toggle-key"> mostrar token</label></div>
@@ -206,14 +206,16 @@ function renderSymbols(){const box=$('symbols-container');box.innerHTML='';SYMBO
 function renderDays(){const box=$('days-container');box.innerHTML='';DAY_NAMES.forEach((n,i)=>{const div=document.createElement('label');div.className='day'+(selDays.has(i)?' sel':'');div.textContent=n;div.onclick=()=>{selDays.has(i)?selDays.delete(i):selDays.add(i);div.classList.toggle('sel');};box.appendChild(div);});}
 function syncModeCards(){document.querySelectorAll('#risk-group .mode').forEach(m=>{const on=m.dataset.value===state.risco.risk_mode;m.classList.toggle('sel',on);m.querySelector('input').checked=on;});}
 function popularModelos(){
-  const prov=state.ia.provedor||'anthropic';
+  const prov=$('ia_provedor').value||state.ia.provedor||'anthropic';
   const atual=state.ia.modelo||'';
   let opts='';
   if(atual)opts+=`<option value="${atual}" selected>${atual}</option>`;
   opts+='<option value="">-- carregue da API ou digite abaixo --</option>';
   $('ia_modelo').innerHTML=opts;
   $('ia_modelo_manual').value=atual;
-  $('ia_url').placeholder=(URLS_PADRAO[prov]||'')+' (vazio = padrão)';
+  $('ia_url').placeholder=prov==='opencode'
+    ? 'https://<seu-endpoint-openai-compativel>/v1 (obrigatório)'
+    : (URLS_PADRAO[prov]||'')+' (vazio = padrão)';
 }
 function syncUI(){
 $('perfil').value=state.perfil||'assertivo';
@@ -337,6 +339,7 @@ $('carregar-modelos').addEventListener('click',async()=>{
   const url_api=$('ia_url').value.trim();
   if(prov==='nenhum'){show('Escolha um provedor antes.',false);return;}
   const base=(url_api||URLS_PADRAO[prov]||'').replace(/\/+$/,'').replace(/\/models$/,'');
+  if(prov==='opencode'&&!base){show('Preencha a URL da API do OpenCode.',false);return;}
   let endpoint,headers={};
   if(prov==='gemini'){
     endpoint=base+'/models?key='+encodeURIComponent(api_key);

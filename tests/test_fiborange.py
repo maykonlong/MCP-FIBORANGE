@@ -412,7 +412,9 @@ class TestDadosEAutoTrader(unittest.TestCase):
             _escrever_csv(p)
             os.environ["MOCK_DATA_CSV"] = str(p)
             memo_orig = auto_trader.memo
+            log_orig = auto_trader.log
             auto_trader.memo = lambda *a, **k: None
+            auto_trader.log = lambda *a, **k: None
             try:
                 mock._t_reset_simulation({})
                 r = mock._t_send_order({"side": "BUY", "volume": 1, "sl": 100000.0})
@@ -448,6 +450,7 @@ class TestDadosEAutoTrader(unittest.TestCase):
                 self.assertEqual(estado.get("trades_hoje"), 1)
             finally:
                 auto_trader.memo = memo_orig
+                auto_trader.log = log_orig
                 os.environ.pop("MOCK_DATA_CSV", None)
                 mock._t_reset_simulation({})
 

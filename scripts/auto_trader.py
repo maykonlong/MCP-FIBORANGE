@@ -238,6 +238,7 @@ def _api_key(ia: dict[str, Any]) -> str:
     envs = {
         "openrouter": ("OPENROUTER_API_KEY",),
         "openai": ("OPENAI_API_KEY",),
+        "opencode": ("OPENCODE_API_KEY",),
         "anthropic": ("ANTHROPIC_API_KEY",),
         "deepseek": ("DEEPSEEK_API_KEY",),
         "gemini": ("GEMINI_API_KEY",),
@@ -351,8 +352,9 @@ def configurar() -> int:
 
     print("\n--- IA SUPERVISORA (API real) ---")
     cfg["ia"]["provedor"] = _perguntar(
-        "Provedor (anthropic, openai, openrouter, deepseek, gemini, cohere, nenhum)", "openrouter")
-    if cfg["ia"]["provedor"] not in ("anthropic", "openai", "openrouter", "deepseek", "gemini", "cohere", "nenhum"):
+        "Provedor (anthropic, openai, openrouter, opencode, deepseek, gemini, cohere, nenhum)", "openrouter")
+    if cfg["ia"]["provedor"] not in ("anthropic", "openai", "openrouter", "opencode",
+                                     "deepseek", "gemini", "cohere", "nenhum"):
         print(f"[ERRO] Provedor invalido '{cfg['ia']['provedor']}'.")
         return 1
     if cfg["ia"]["provedor"] == "nenhum":
@@ -477,28 +479,13 @@ def consultar_ia(cfg: dict[str, Any], contexto: dict[str, Any]) -> dict[str, Any
                     resp = json.loads(r.read().decode("utf-8"))
                 texto = resp["content"][0]["text"]
 
-            elif provedor == "openrouter":
-                base_url = (ia.get("url") or "https://openrouter.ai/api/v1").rstrip("/")
-                body = {
-                    "model": ia.get("modelo"),
-                    "max_tokens": int(ia.get("max_tokens", 300)),
-                    "temperature": float(ia.get("temperatura", 0.2)),
-                    "messages": [{"role": "user", "content": prompt}],
-                }
-                req = urllib.request.Request(
-                    f"{base_url}/chat/completions",
-                    data=json.dumps(body).encode("utf-8"),
-                    headers={
-                        "Authorization": f"Bearer {api_key}",
-                        "content-type": "application/json",
-                    },
-                )
-                with urllib.request.urlopen(req, timeout=60) as r:
-                    resp = json.loads(r.read().decode("utf-8"))
-                texto = resp["choices"][0]["message"]["content"]
-
-            elif provedor == "openai":
-                base_url = (ia.get("url") or "https://api.openai.com/v1").rstrip("/")
+            elif provedor in ("openrouter", "openai", "opencode"):
+                padrao = {"openrouter": "https://openrouter.ai/api/v1",
+                          "openai": "https://api.openai.com/v1"}.get(provedor, "")
+                base_url = (ia.get("url") or padrao).rstrip("/")
+                if not base_url:
+                    log("[IA] provedor opencode exige ia.url (endpoint OpenAI-compativel).")
+                    return carregar_diretivas()
                 body = {
                     "model": ia.get("modelo"),
                     "max_tokens": int(ia.get("max_tokens", 300)),

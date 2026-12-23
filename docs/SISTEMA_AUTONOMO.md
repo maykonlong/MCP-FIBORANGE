@@ -54,7 +54,7 @@ O assistente pergunta (aperte **Enter** para usar o padrão):
 2. **Modo de execução** — `mock` (demo). `mt5` é reservado para o futuro.
 3. **Fonte de dados** — `csv` (usa `data/WIN$N_M15.csv`), `yahoo` (baixa ao vivo
    do Ibovespa `^BVSP`) ou `sintetico`.
-4. **IA supervisora** — `openrouter` (padrão) | `anthropic` | `openai` | `deepseek` | `gemini` | `cohere` | `nenhum`.
+4. **IA supervisora** — `openrouter` (padrão) | `opencode` | `anthropic` | `openai` | `deepseek` | `gemini` | `cohere` | `nenhum`. O `opencode` usa endpoint OpenAI-compatível definido em `ia.url` (obrigatório) e token em `ia.api_key` ou `OPENCODE_API_KEY`.
 5. **Modelo** — ex.: `openrouter/auto` (OpenRouter, padrão), `openrouter/free` (gratuito) ou qualquer ID listado no `config.html` (botão "Carregar modelos da API").
 6. **TOKEN da IA** — cole sua chave (veja como obter abaixo).
 7. **Risco** — volume (contratos), stop diário (R$ 50) e meta diária (R$ 100).
