@@ -141,6 +141,23 @@ O motor tem 3 perfis pré-configurados (com aliases explícitos do `min_score`) 
 >
 > **Importante (volume=1):** `int(1 × 0,5) = 0`, então a “parcial” não fecha contrato; com 1 contrato o que atua é o **BE lock** em `+0,236R` após tocar `+partial_at`. Para parcial real use `volume >= 2` (ou trate como estratégia de BE lock). A partir da v5 o backtest usa `intrabar_conservador=True`: se o candle tocou o stop antes/depois do BE, assume o cenário pessimista.
 
+### 🔬 Ordem dos eventos dentro do candle (`intrabar_modo`, v7)
+
+Com M15 não se sabe se o preço subiu antes de cair **dentro do mesmo candle**. O `intrabar_modo` decide como resolver quando stop e nível de BE são tocados no mesmo candle:
+
+| Modo | Regra |
+|---|---|
+| `cons` (padrão) | assume o **stop primeiro** (pior caso, honesto) |
+| `cor` | heurística pela cor do candle: alta → fundo antes do topo |
+| `m5` | usa candles **M5 reais** (`data/BVSP_M5.csv`) como oráculo; candle não resolvido → conservador |
+| `m1` | usa **M1** (`data/BVSP_M1.csv`) como oráculo mais fino, com fallback no M5 |
+
+Disponível via `--intrabar cons|cor|m5|m1` no `relatorio_janela.py` e no `backtest_diario.py`. `intrabar_conservador=False` continua forçando o cenário otimista (só para comparação).
+
+> **Amostragem (60d, perfil 50):** `cons` → +R$ 811,75 (27W/6L); `cor` e `m5` → +R$ 1.182,55 (33W/0L). Nos 6 losses, o M5 mostra que o extremo a favor veio antes do stop no mesmo candle. A heurística `cor` concorda com o oráculo M5 em 90,6% dos candles. O `m5` é evidência de 5 em 5 min — ainda não é tick.
+>
+> **Escopo:** o `intrabar_modo` vale para backtest/relatórios (gestão de posição do motor). O `auto_trader` ao vivo faz a mesma proteção progressiva (BE/trailing/protetor via `modify_position` no mock), mas sempre na ordem conservadora — o M5/M1 não é atualizado dentro do loop.
+
 ---
 
 ## 📊 Fontes de dados
@@ -152,6 +169,15 @@ python scripts/baixar_dados_yahoo.py --range 60d
 - Baixa candles **M15 reais** do Ibovespa (a base do WIN) usando a API JSON do Yahoo — **só stdlib** (urllib, sem pandas/numpy).
 - Salva em `data/WIN$N_M15.csv` no formato `time,open,high,low,close,volume`.
 - O Yahoo limita intraday a **~60 dias** (por isso o backtest usa 60d).
+
+### Candles M5 e M1 (para o `intrabar_modo="m5"` / `"m1"`)
+```bash
+python scripts/baixar_dados_yahoo.py --interval 5m --range 60d --saida data/BVSP_M5.csv
+python scripts/baixar_dados_yahoo.py --interval 1m --range 7d --saida data/BVSP_M1.csv
+```
+- Os candles menores dentro de cada candle M15 dizem qual extremo (topo/fundo) veio primeiro, resolvendo os casos em que stop e BE são tocados no mesmo candle M15.
+- M5 cobre ~60 dias; M1 só ~7 dias no Yahoo (limite da fonte) — o M1 sobrescreve o M5 onde existir.
+- Sem os arquivos (ou com `MOCK_M5_CSV`/`MOCK_M1_CSV` apontando para outro caminho), o motor cai no modo conservador.
 
 ### Dados reais do WIN (MT5) — para uso em produção
 - Exporte do MetaTrader 5 (`Arquivo → Salvar como → CSV`), símbolo `WIN$N`.
@@ -232,7 +258,7 @@ python auto_trader.py --selftest     # valida config/IA/dados sem operar
 ### Loop vigilante (resumo)
 ```
 a cada check_segundos (na janela 09:30–16:30, seg–sex):
-  atualiza dados → gerencia posição → circuit breakers (meta/stop)
+  atualiza dados → gerencia posição (stop/alvo/BE/trailing/protetor) → circuit breakers (meta/stop)
   → detecta sinal (canal+score+tendência+blackout) → consulta IA → abre ordem no mock
 ```
 Estado em `logs/auto_trader_state.json` · log em `logs/auto_trader.log` · memos em `logs/memos_ia.json`.
@@ -503,6 +529,7 @@ A suíte usa apenas `unittest` (stdlib) e cobre perfis/min_score, regras de sess
 
 ## 📜 Changelog
 
+- **v7 (22/12/2026):** ordem intrabar configurável — `intrabar_modo` (`cons`/`cor`/`m5`/`m1`) no motor, oráculos M5 e M1 (`construir_oracle_m5`, `construir_oracle_m1`, `MOCK_M5_CSV`/`MOCK_M1_CSV`), flags `--intrabar` nos relatórios e `--saida` no downloader. Amostragem 60d: +R$ 811,75 (cons) vs +R$ 1.182,55 (m5) no perfil 50.
 - **v6 (22/12/2026):** calendário dinâmico — `atualizar_eventos.py` (Trading Economics/Finnhub/FMP via env com fallback por regras aproximadas), feriados B3 calculados (`config/feriados_b3.json`) e bloqueio de feriados no motor/auto_trader.
 - **v5 (22/12/2026):** integridade do backtest — `intrabar_conservador=True` (pessimista), aviso/parcial com volume=1, filtro de fim de semana, blackout pré-evento, tick value por contrato (`contracts.py`), métricas por motivo/PF/expectancy em R, pré-computação de timestamps no loop; dados — loader robusto (dedupe/ordenação/validação), `validar_csv.py`; validação — `walk_forward.py`; auto_trader — frescor de dados, lock de instância, estado atômico, API key via env; testes ampliados (21) e docs atualizados.
 - **v4 (22/12/2026):** correções de perfis (`min_score` explícito por nome: 0.55/0.50/0.45), `MOCK_DATA_CSV` resolvido em runtime, `--perfil` duplicado do agente Dólar corrigido, backtest não apaga mais `memos_ia.json` por padrão, `--ponto-real` no `relatorio_trades.py`, novo `relatorio_janela.py`, testes `unittest`, CI GitHub Actions, `.gitattributes`, `LICENSE` MIT e limpeza de artefatos temporários.

@@ -16,7 +16,7 @@ real (OpenRouter/Anthropic/OpenAI/DeepSeek/Gemini/Cohere) via API e executa no *
 ```
 loop (a cada check_segundos, dentro da janela 09:30–16:30, dias úteis):
   1. atualiza dados  (Yahoo ao vivo OU CSV)
-  2. gerencia posição aberta (stop / alvo / fim de dia 17:00)
+  2. gerencia posição aberta (stop / alvo / BE / trailing / protetor / fim de dia 17:00)
   3. checa circuit breakers (meta R$ 100 / stop R$ 50)
   4. detecta sinal no último candle fechado (canal + score + tendência + blackout)
   5. consulta a IA → diretivas (modo, veto, max_trades, fator_volume)
@@ -54,8 +54,8 @@ O assistente pergunta (aperte **Enter** para usar o padrão):
 2. **Modo de execução** — `mock` (demo). `mt5` é reservado para o futuro.
 3. **Fonte de dados** — `csv` (usa `data/WIN$N_M15.csv`), `yahoo` (baixa ao vivo
    do Ibovespa `^BVSP`) ou `sintetico`.
-4. **IA supervisora** — `openrouter` (padrão) | `anthropic` | `openai` | `deepseek` | `gemini` | `cohere` | `nenhum`.
-5. **Modelo** — ex.: `openrouter/gpt-4o` (OpenRouter, padrão), `claude-sonnet-4-20250514` (Claude) ou `gpt-4o` (OpenAI).
+4. **IA supervisora** — `openrouter` (padrão) | `opencode` | `anthropic` | `openai` | `deepseek` | `gemini` | `cohere` | `nenhum`. O `opencode` usa endpoint OpenAI-compatível definido em `ia.url` (obrigatório) e token em `ia.api_key` ou `OPENCODE_API_KEY`.
+5. **Modelo** — ex.: `openrouter/auto` (OpenRouter, padrão), `openrouter/free` (gratuito) ou qualquer ID listado no `config.html` (botão "Carregar modelos da API").
 6. **TOKEN da IA** — cole sua chave (veja como obter abaixo).
 7. **Risco** — volume (contratos), stop diário (R$ 50) e meta diária (R$ 100).
 8. **Loop** — checar a cada N segundos, início/fim do horário.

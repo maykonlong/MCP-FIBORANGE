@@ -31,9 +31,12 @@ def main() -> int:
                     help="conservador | assertivo | equilibrado")
     ap.add_argument("--inicio", type=int, default=0)
     ap.add_argument("--fim", type=int, default=24)
+    ap.add_argument("--intrabar", choices=["cons", "cor", "m5", "m1"], default="cons",
+                    help="Ordem dos eventos no candle (padrão: cons)")
     args = ap.parse_args()
 
     cfg = perfil(args.perfil)
+    cfg.intrabar_modo = args.intrabar
     trades, stats = run_agent_backtest(cfg, args.inicio, args.fim)
 
     LOG_DIR.mkdir(parents=True, exist_ok=True)

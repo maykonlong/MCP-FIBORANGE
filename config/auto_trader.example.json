@@ -10,9 +10,10 @@
   "proxy_symbol": "^BVSP",
   "proxy_symbol_dolar": "BRL=X",
   "ia": {
-    "provedor": "anthropic",
-    "modelo": "claude-sonnet-4-20250514",
+    "provedor": "openrouter",
+    "modelo": "openrouter/auto",
     "api_key": "",
+    "url": "https://openrouter.ai/api/v1",
     "max_tokens": 300,
     "temperatura": 0.2
   },

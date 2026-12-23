@@ -44,6 +44,7 @@ from mock_fiborange_mcp import (  # noqa: E402
     _t_close_position,
     _t_get_account_info,
     _t_get_positions,
+    _t_modify_position,
     _t_send_order,
 )
 from agent_fiborange import (  # noqa: E402
@@ -80,7 +81,7 @@ CONFIG_PADRAO: dict[str, Any] = {
     "proxy_symbol_dolar": "BRL=X",
     "ia": {
         "provedor": "openrouter",
-        "modelo": "openrouter/gpt-4o",
+        "modelo": "openrouter/auto",
         "api_key": "",
         "url": "https://openrouter.ai/api/v1",
         "max_tokens": 300,
@@ -237,6 +238,7 @@ def _api_key(ia: dict[str, Any]) -> str:
     envs = {
         "openrouter": ("OPENROUTER_API_KEY",),
         "openai": ("OPENAI_API_KEY",),
+        "opencode": ("OPENCODE_API_KEY",),
         "anthropic": ("ANTHROPIC_API_KEY",),
         "deepseek": ("DEEPSEEK_API_KEY",),
         "gemini": ("GEMINI_API_KEY",),
@@ -350,8 +352,9 @@ def configurar() -> int:
 
     print("\n--- IA SUPERVISORA (API real) ---")
     cfg["ia"]["provedor"] = _perguntar(
-        "Provedor (anthropic, openai, openrouter, deepseek, gemini, cohere, nenhum)", "openrouter")
-    if cfg["ia"]["provedor"] not in ("anthropic", "openai", "openrouter", "deepseek", "gemini", "cohere", "nenhum"):
+        "Provedor (anthropic, openai, openrouter, opencode, deepseek, gemini, cohere, nenhum)", "openrouter")
+    if cfg["ia"]["provedor"] not in ("anthropic", "openai", "openrouter", "opencode",
+                                     "deepseek", "gemini", "cohere", "nenhum"):
         print(f"[ERRO] Provedor invalido '{cfg['ia']['provedor']}'.")
         return 1
     if cfg["ia"]["provedor"] == "nenhum":
@@ -476,28 +479,13 @@ def consultar_ia(cfg: dict[str, Any], contexto: dict[str, Any]) -> dict[str, Any
                     resp = json.loads(r.read().decode("utf-8"))
                 texto = resp["content"][0]["text"]
 
-            elif provedor == "openrouter":
-                base_url = (ia.get("url") or "https://openrouter.ai/api/v1").rstrip("/")
-                body = {
-                    "model": ia.get("modelo"),
-                    "max_tokens": int(ia.get("max_tokens", 300)),
-                    "temperature": float(ia.get("temperatura", 0.2)),
-                    "messages": [{"role": "user", "content": prompt}],
-                }
-                req = urllib.request.Request(
-                    f"{base_url}/chat/completions",
-                    data=json.dumps(body).encode("utf-8"),
-                    headers={
-                        "Authorization": f"Bearer {api_key}",
-                        "content-type": "application/json",
-                    },
-                )
-                with urllib.request.urlopen(req, timeout=60) as r:
-                    resp = json.loads(r.read().decode("utf-8"))
-                texto = resp["choices"][0]["message"]["content"]
-
-            elif provedor == "openai":
-                base_url = (ia.get("url") or "https://api.openai.com/v1").rstrip("/")
+            elif provedor in ("openrouter", "openai", "opencode"):
+                padrao = {"openrouter": "https://openrouter.ai/api/v1",
+                          "openai": "https://api.openai.com/v1"}.get(provedor, "")
+                base_url = (ia.get("url") or padrao).rstrip("/")
+                if not base_url:
+                    log("[IA] provedor opencode exige ia.url (endpoint OpenAI-compativel).")
+                    return carregar_diretivas()
                 body = {
                     "model": ia.get("modelo"),
                     "max_tokens": int(ia.get("max_tokens", 300)),
@@ -734,6 +722,47 @@ def gerenciar_posicao(cfg: dict[str, Any], candles: list[Any],
             if lado == "SELL" and ultimo.low <= float(tp):
                 fechar, motivo = float(tp), "alvo"
 
+        # --- proteção progressiva (espelha o motor): BE -> trailing -> protetor ---
+        if fechar is None and sl is not None and lado in ("BUY", "SELL"):
+            cfg_agent = perfil(cfg.get("perfil", "equilibrado_50"))
+            r_map = estado.setdefault("r_por_ticket", {})
+            tk = str(p.get("ticket"))
+            R = r_map.get(tk)
+            if not R:
+                R = abs(entry - float(sl))
+                r_map[tk] = R
+            if R > 0:
+                mfe = 0.0
+                for k in candles:
+                    if k.time < str(p.get("opened_at", "")):
+                        continue
+                    mfe = max(mfe, (k.high - entry) if lado == "BUY" else (entry - k.low))
+                favor = (ultimo.high - entry) if lado == "BUY" else (entry - ultimo.low)
+                fech = (ultimo.close - entry) if lado == "BUY" else (entry - ultimo.close)
+                novo_sl = float(sl)
+                if favor >= cfg_agent.partial_at * R:
+                    be = (entry + cfg_agent.be_buffer * R if lado == "BUY"
+                          else entry - cfg_agent.be_buffer * R)
+                    novo_sl = max(novo_sl, be) if lado == "BUY" else min(novo_sl, be)
+                if fech >= cfg_agent.trail_at * R:
+                    tr = (ultimo.close - cfg_agent.trail_dist * R if lado == "BUY"
+                          else ultimo.close + cfg_agent.trail_dist * R)
+                    novo_sl = max(novo_sl, tr) if lado == "BUY" else min(novo_sl, tr)
+                if round(novo_sl, 1) != round(float(sl), 1):
+                    resp = _t_modify_position({"ticket": p.get("ticket"),
+                                               "sl": round(novo_sl, 1)})
+                    if isinstance(resp, dict) and resp.get("status") == "modified":
+                        log(f"[PROTECAO] ticket {p.get('ticket')} SL {float(sl):.1f} -> "
+                            f"{novo_sl:.1f} (R={R:.0f})")
+                        memo("ajuste", {"ticket": p.get("ticket"),
+                                        "sl": round(novo_sl, 1),
+                                        "symbol": p.get("symbol", "WIN$N")}, diretivas)
+                    else:
+                        log(f"[PROTECAO] erro ao ajustar {p.get('ticket')}: {resp}")
+                # protetor: já esteve +protetor_at e voltou a +protetor_saida -> sai
+                if mfe >= cfg_agent.protetor_at * R and fech <= cfg_agent.protetor_saida * R:
+                    fechar, motivo = ultimo.close, "protetor"
+
         if fechar is not None:
             resp = _t_close_position({"ticket": p.get("ticket")})
             if isinstance(resp, dict) and resp.get("closed_price") is not None:
@@ -755,6 +784,7 @@ def gerenciar_posicao(cfg: dict[str, Any], candles: list[Any],
                 memo("saida", {"ticket": p.get("ticket"), "motivo": motivo,
                                "symbol": symbol,
                                "pts": pts, "brl": brl}, diretivas)
+                estado.setdefault("r_por_ticket", {}).pop(str(p.get("ticket")), None)
             else:
                 log(f"[FECHO] erro ao fechar {p.get('ticket')}: {resp}")
 

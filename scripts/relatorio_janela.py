@@ -36,6 +36,9 @@ def parse_args() -> argparse.Namespace:
                     help="Sobrescreve o min_score do perfil")
     ap.add_argument("--ponto-real", type=float, default=0.20,
                     help="Valor em R$ por ponto do contrato (padrão: 0.20)")
+    ap.add_argument("--intrabar", choices=["cons", "cor", "m5", "m1"], default="cons",
+                    help="Ordem dos eventos no candle: cons (pior caso, padrão) | "
+                         "cor (heurística) | m5 (dados M5) | m1 (M1 com fallback M5)")
     ap.add_argument("--saida", default="-", help="Arquivo de saída (padrão: stdout)")
     return ap.parse_args()
 
@@ -50,10 +53,12 @@ def datas_do_csv(csv_path: Path) -> list[str]:
     return sorted(datas)
 
 
-def rodar(csv_path: Path, perfil_nome: str, min_score: float | None) -> tuple[list[dict], dict, list[str]]:
+def rodar(csv_path: Path, perfil_nome: str, min_score: float | None,
+          intrabar: str = "cons") -> tuple[list[dict], dict, list[str]]:
     cfg = perfil(perfil_nome)
     if min_score is not None:
         cfg.min_score = min_score
+    cfg.intrabar_modo = intrabar
     os.environ["MOCK_DATA_CSV"] = str(csv_path)
     try:
         trades, stats = run_agent_backtest(cfg, 0, 24)
@@ -173,7 +178,7 @@ def main() -> int:
         print("[ERRO] --dias deve ser >= 1", file=sys.stderr)
         return 1
 
-    trades, stats, datas = rodar(csv_path, args.perfil, args.min_score)
+    trades, stats, datas = rodar(csv_path, args.perfil, args.min_score, args.intrabar)
     rel = gerar_relatorio(trades, stats, datas, args.perfil, args.dias, args.ponto_real)
 
     if args.saida == "-":

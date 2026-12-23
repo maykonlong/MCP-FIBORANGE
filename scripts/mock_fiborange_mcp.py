@@ -10,7 +10,7 @@ pacotes com DLLs compiladas (ex.: pydantic_core/fastmcp).
 Tools simuladas:
   - get_candles(symbol, timeframe, count)  → candles M15 do WIN$N (sintéticos ou CSV)
   - get_account_info()                     → conta demo simulada (saldo BRL)
-  - get_positions() / send_order() / close_position()
+  - get_positions() / send_order() / modify_position() / close_position()
   - calculate_fiborange_channel(...)         → Canal de Referência (CR), Zona Neutra (ZN),
     níveis de Fibonacci 0/50/100/200% e verificação de gatilho (fechamento fora do CR)
 
@@ -286,6 +286,18 @@ def _t_close_position(args: dict[str, Any]) -> Any:
     return {"error": f"Ticket {ticket} não encontrado"}
 
 
+def _t_modify_position(args: dict[str, Any]) -> Any:
+    ticket = int(args.get("ticket", 0))
+    for p in STATE.positions:
+        if p.ticket == ticket:
+            if args.get("sl") is not None:
+                p.sl = float(args["sl"])
+            if args.get("tp") is not None:
+                p.tp = float(args["tp"])
+            return {"ticket": ticket, "sl": p.sl, "tp": p.tp, "status": "modified"}
+    return {"error": f"Ticket {ticket} não encontrado"}
+
+
 def _t_calculate_fiborange_channel(args: dict[str, Any]) -> Any:
     return calculate_channel(int(args.get("lookback", 20)))
 
@@ -343,6 +355,19 @@ TOOLS: dict[str, dict[str, Any]] = {
             "properties": {"ticket": {**_NUM, "description": "Ticket da posição"}},
         },
         "handler": _t_close_position,
+    },
+    "modify_position": {
+        "description": "Altera SL/TP de uma posição simulada aberta (BE/trailing).",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "ticket": {**_NUM, "description": "Ticket da posição"},
+                "sl": {**_NUM, "description": "Novo Stop Loss (preço)"},
+                "tp": {**_NUM, "description": "Novo Take Profit (preço)"},
+            },
+            "required": ["ticket"],
+        },
+        "handler": _t_modify_position,
     },
     "calculate_fiborange_channel": {
         "description": "Calcula CR, ZN, Fibonacci 0/50/100/200% e o gatilho FIBORANGE.",
