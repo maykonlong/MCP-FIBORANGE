@@ -18,12 +18,14 @@ Uso:
 
 from __future__ import annotations
 
+import csv
 import json
+import os
 import re
 import sys
 import urllib.request
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -92,6 +94,7 @@ class AgentConfig:
     # --- integridade do backtest e contrato ---
     tick_value: float = 0.20     # R$ por ponto (WIN mini); ver contracts.py
     intrabar_conservador: bool = True  # assume stop antes de BE/alvo no mesmo candle
+    intrabar_modo: str = "cons"        # cons | cor | m5 | m1 — como ordenar os eventos no candle
     blackout_pre_horas: float = 0.5    # bloqueia também antes do evento
 
 # ---------------------------------------------------------------------------
@@ -195,6 +198,118 @@ def score_gatilho(c: Any, size: float) -> float:
     fundo = min(size / 800.0, 1.0)   # canal >= 800 pts = fundo ideal
     return round(0.6 * corpo + 0.4 * fundo, 3)
 
+
+# ---------------------------------------------------------------------------
+# 4b. ORDEM DOS EVENTOS DENTRO DO CANDLE M15
+#     Com M15 não se sabe se o preço subiu antes de cair (dentro do candle).
+#     intrabar_modo decide como resolver quando stop e nível de BE são tocados
+#     no mesmo candle: cons (pior caso), cor (heurística) ou m5 (evidência).
+# ---------------------------------------------------------------------------
+def _m5_csv_path() -> Path:
+    """CSV M5 (resolvido em runtime, como MOCK_DATA_CSV)."""
+    return Path(os.environ.get("MOCK_M5_CSV") or (BASE_DIR / "data" / "BVSP_M5.csv"))
+
+
+def _m1_csv_path() -> Path:
+    """CSV M1 (resolvido em runtime, como MOCK_DATA_CSV)."""
+    return Path(os.environ.get("MOCK_M1_CSV") or (BASE_DIR / "data" / "BVSP_M1.csv"))
+
+
+def carregar_tf(path: Path) -> dict[str, tuple[float, float]]:
+    """Lê candles de um CSV (time -> (high, low)). Vazio se o arquivo não existe."""
+    if not path.exists():
+        return {}
+    dados: dict[str, tuple[float, float]] = {}
+    with open(path, encoding="utf-8") as f:
+        for row in csv.DictReader(f):
+            try:
+                dados[row["time"]] = (float(row["high"]), float(row["low"]))
+            except (KeyError, ValueError):
+                continue
+    return dados
+
+
+def carregar_m5(path: Path | None = None) -> dict[str, tuple[float, float]]:
+    return carregar_tf(path or _m5_csv_path())
+
+
+def carregar_m1(path: Path | None = None) -> dict[str, tuple[float, float]]:
+    return carregar_tf(path or _m1_csv_path())
+
+
+def _construir_oracle(candles: list[Any], subs_map: dict[str, tuple[float, float]],
+                      passo_min: int) -> dict[str, str]:
+    """Mapeia candle M15 -> ordem dos extremos segundo candles menores."""
+    if not subs_map:
+        return {}
+    oracle: dict[str, str] = {}
+    for c in candles:
+        try:
+            t0 = datetime.strptime(c.time, TIME_FMT)
+        except (ValueError, AttributeError):
+            continue
+        subs = []
+        for k in range(15 // passo_min):
+            key = (t0 + timedelta(minutes=passo_min * k)).strftime(TIME_FMT)
+            if key in subs_map:
+                subs.append(subs_map[key])
+        if not subs:
+            continue
+        run_h, run_l = -float("inf"), float("inf")
+        hi = lo = None
+        for idx, (h, l) in enumerate(subs):
+            run_h, run_l = max(run_h, h), min(run_l, l)
+            if hi is None and run_h >= c.high - 0.15:
+                hi = idx
+            if lo is None and run_l <= c.low + 0.15:
+                lo = idx
+        if hi is None or lo is None:
+            continue
+        oracle[c.time] = "high_first" if hi < lo else "low_first" if lo < hi else "amb"
+    return oracle
+
+
+def construir_oracle_m5(candles: list[Any],
+                        m5: dict[str, tuple[float, float]] | None = None) -> dict[str, str]:
+    """Mapeia candle M15 -> 'high_first' | 'low_first' | 'amb' usando os M5 internos.
+
+    Sem CSV M5 (ou sem candles correspondentes) devolve {} e o motor cai no
+    modo conservador.
+    """
+    return _construir_oracle(candles, m5 if m5 is not None else carregar_m5(), 5)
+
+
+def construir_oracle_m1(candles: list[Any],
+                        m1: dict[str, tuple[float, float]] | None = None) -> dict[str, str]:
+    """Como o oracle M5, mas com candles M1 (mais fino: resolve o que o M5 não resolve)."""
+    return _construir_oracle(candles, m1 if m1 is not None else carregar_m1(), 1)
+
+
+def ordem_intrabar(cfg: AgentConfig, k: Any, side: str,
+                   oracle_m5: dict[str, str] | None = None) -> bool:
+    """True = assumir o STOP antes de qualquer promoção de BE no mesmo candle.
+
+    - intrabar_conservador=False → sempre False (cenário otimista, só p/ comparação)
+    - intrabar_modo='cons' → sempre True (pior caso; padrão honesto)
+    - intrabar_modo='cor'  → heurística: candle de alta assume fundo antes do topo
+    - intrabar_modo='m5'   → evidência dos candles M5; não resolvido → conservador
+    - intrabar_modo='m1'   → M1 (fallback M5); não resolvido → conservador
+    """
+    if not cfg.intrabar_conservador:
+        return False
+    modo = cfg.intrabar_modo
+    if modo == "cor":
+        alta = k.close >= k.open
+        return alta if side == "BUY" else not alta
+    if modo in ("m5", "m1") and oracle_m5:
+        ordem = oracle_m5.get(k.time)
+        if ordem == "high_first":
+            return side == "SELL"
+        if ordem == "low_first":
+            return side == "BUY"
+    return True
+
+
 # ---------------------------------------------------------------------------
 # 5. ENGINE — simulação com gestão inteligente de posição
 # ---------------------------------------------------------------------------
@@ -203,6 +318,14 @@ def run_agent_backtest(cfg: AgentConfig, hour_start: int = 0, hour_end: int = 24
                        limpar_memo_inicio: bool = False) -> tuple[list[dict], dict]:
     candles = _load_or_generate()
     n = len(candles)
+    oracle_m5: dict[str, str] = {}
+    if cfg.intrabar_conservador and cfg.intrabar_modo in ("m5", "m1"):
+        oracle_m5 = construir_oracle_m5(candles)
+        if cfg.intrabar_modo == "m1":
+            # M1 é mais fino: sobrescreve o M5 onde houver resolução
+            for t, ordem in construir_oracle_m1(candles).items():
+                if ordem != "amb":
+                    oracle_m5[t] = ordem
     ev = eventos if eventos is not None else load_eventos()
     trades: list[dict] = []
     feriados = load_feriados()
@@ -373,7 +496,7 @@ def run_agent_backtest(cfg: AgentConfig, hour_start: int = 0, hour_end: int = 24
             if side == "BUY":
                 # modo conservador: se o candle tocou o stop atual, assume que
                 # o stop veio ANTES de qualquer promoção de BE no mesmo candle.
-                if cfg.intrabar_conservador and k.low <= stop:
+                if k.low <= stop and ordem_intrabar(cfg, k, "BUY", oracle_m5):
                     exit_price, exit_j = stop, j
                     motivo = "trailing" if trailing else ("be" if be_done else "stop")
                     break
@@ -414,7 +537,7 @@ def run_agent_backtest(cfg: AgentConfig, hour_start: int = 0, hour_end: int = 24
                     break
             else:
                 # SELL: modo conservador checa o stop atual antes do BE
-                if cfg.intrabar_conservador and k.high >= stop:
+                if k.high >= stop and ordem_intrabar(cfg, k, "SELL", oracle_m5):
                     exit_price, exit_j = stop, j
                     motivo = "trailing" if trailing else ("be" if be_done else "stop")
                     break
@@ -517,6 +640,7 @@ def run_agent_backtest(cfg: AgentConfig, hour_start: int = 0, hour_end: int = 24
         "periodo": f"{candles[0].time} -> {candles[-1].time}",
         "janela": f"{hour_start:02d}:00-{hour_end:02d}:00",
         "lookback": cfg.lookback,
+        "intrabar_modo": cfg.intrabar_modo if cfg.intrabar_conservador else "otim",
         "entradas": len(trades),
         "wins": len(wins),
         "losses": len(losses),

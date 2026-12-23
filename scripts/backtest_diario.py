@@ -37,9 +37,12 @@ def main() -> int:
     ap.add_argument("--stop-dia", type=float, default=0.0)
     ap.add_argument("--meta-dia", type=float, default=0.0)
     ap.add_argument("--stop-semana", type=float, default=0.0)
+    ap.add_argument("--intrabar", choices=["cons", "cor", "m5", "m1"], default="cons",
+                    help="Ordem dos eventos no candle: cons (pior caso, padrão) | cor | m5 | m1")
     args = ap.parse_args()
 
     cfg = perfil(args.perfil)
+    cfg.intrabar_modo = args.intrabar
     if args.stop_dia:
         cfg = replace(cfg, stop_diario=args.stop_dia)
     if args.meta_dia:

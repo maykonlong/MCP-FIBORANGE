@@ -71,6 +71,7 @@ def run_dolar_backtest(
     scale: float = 100_000,
     hour_start: int = 0,
     hour_end: int = 24,
+    intrabar: str = "cons",
 ) -> tuple[list[dict], dict]:
     """Executa backtest de 15m do dólar com o perfil escolhido.
 
@@ -83,6 +84,7 @@ def run_dolar_backtest(
     else:
         cfg = perfil(perfil_nome)
     cfg.tick_value = 0.10  # BRL=X escalado x100k (mini contrato / ver contracts.py)
+    cfg.intrabar_modo = intrabar
     path = csv_path
     tmp_path = None
 
@@ -266,6 +268,10 @@ if __name__ == "__main__":
     ap.add_argument(
         "--dolar-yahoo", action="store_true", help="Baixar dados atuais do Yahoo (BRL=X)"
     )
+    ap.add_argument(
+        "--intrabar", choices=["cons", "cor", "m5", "m1"], default="cons",
+        help="Ordem dos eventos no candle (padrão: cons)",
+    )
     args = ap.parse_args()
 
     if args.dolar_yahoo:
@@ -282,7 +288,7 @@ if __name__ == "__main__":
     )
 
     trades, stats = run_dolar_backtest(
-        csv_escalado, perfil_nome=args.perfil, scale=args.scale
+        csv_escalado, perfil_nome=args.perfil, scale=args.scale, intrabar=args.intrabar
     )
 
     total_trades = len(trades)

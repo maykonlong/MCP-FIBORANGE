@@ -66,6 +66,27 @@ class TestPerfis(unittest.TestCase):
         self.assertTrue(ag.hora_ok("15:00")[0])
         self.assertFalse(ag.hora_ok("17:30")[0])
 
+    def test_ordem_intrabar_modos(self) -> None:
+        from mock_fiborange_mcp import Candle
+
+        cfg = ag.AgentConfig()
+        alta = Candle("2026-12-01 10:00", 100.0, 110.0, 90.0, 108.0, 1)
+        baixa = Candle("2026-12-01 10:15", 108.0, 110.0, 90.0, 100.0, 1)
+        cfg.intrabar_modo = "cor"
+        self.assertTrue(ag.ordem_intrabar(cfg, alta, "BUY"))
+        self.assertFalse(ag.ordem_intrabar(cfg, alta, "SELL"))
+        self.assertFalse(ag.ordem_intrabar(cfg, baixa, "BUY"))
+        self.assertTrue(ag.ordem_intrabar(cfg, baixa, "SELL"))
+        cfg.intrabar_modo = "m5"
+        oracle = {alta.time: "high_first"}
+        self.assertFalse(ag.ordem_intrabar(cfg, alta, "BUY", oracle))
+        self.assertTrue(ag.ordem_intrabar(cfg, alta, "SELL", oracle))
+        # candle sem evidência no oráculo → conservador
+        self.assertTrue(ag.ordem_intrabar(cfg, baixa, "BUY", oracle))
+        # modo otimista ignora tudo
+        cfg.intrabar_conservador = False
+        self.assertFalse(ag.ordem_intrabar(cfg, alta, "BUY", oracle))
+
 
 class TestContratos(unittest.TestCase):
     def test_tick_value_por_simbolo(self) -> None:
@@ -108,6 +129,8 @@ class TestBacktest(unittest.TestCase):
     def tearDown(self) -> None:
         ia_supervisor.MEMO_JSON = self._memo_orig
         os.environ.pop("MOCK_DATA_CSV", None)
+        os.environ.pop("MOCK_M5_CSV", None)
+        os.environ.pop("MOCK_M1_CSV", None)
         self.tmp.cleanup()
 
     def _cfg(self) -> ag.AgentConfig:
@@ -153,6 +176,87 @@ class TestBacktest(unittest.TestCase):
         self.assertEqual(tr_c[0]["resultado"], "LOSS")
         self.assertEqual(tr_o[0]["resultado"], "WIN")
         self.assertEqual(tr_c[0]["motivo"], "stop")
+
+    def _m5_csv(self, subs: list[tuple[str, float, float]]) -> Path:
+        p = self.dir / "m5.csv"
+        linhas = ["time,open,high,low,close,volume"]
+        for t, h, l in subs:
+            linhas.append(f"{t},{l},{h},{l},{h},1")
+        p.write_text("\n".join(linhas) + "\n", encoding="utf-8")
+        return p
+
+    def test_intrabar_modo_m5_protege_quando_m5_resolve_a_favor(self) -> None:
+        csv_path = self.dir / "conflito.csv"
+        _escrever_csv(csv_path, low_entry_candle=100250.0)
+        os.environ["MOCK_DATA_CSV"] = str(csv_path)
+        # M15 11:00 tem high 100750 / low 100250; M5 mostra o topo antes do fundo
+        os.environ["MOCK_M5_CSV"] = str(self._m5_csv([
+            ("2026-12-01 11:00", 100750, 100340),
+            ("2026-12-01 11:05", 100700, 100250),
+            ("2026-12-01 11:10", 100600, 100300),
+        ]))
+        cfg = self._cfg()
+        cfg.partial_at = 0.382
+        cfg.intrabar_modo = "m5"
+        trades, _ = ag.run_agent_backtest(cfg, 0, 24, eventos=[])
+        self.assertEqual(trades[0]["resultado"], "WIN")
+        self.assertEqual(trades[0]["motivo"], "be")
+
+    def test_intrabar_modo_m5_mantem_stop_quando_m5_resolve_contra(self) -> None:
+        csv_path = self.dir / "conflito2.csv"
+        _escrever_csv(csv_path, low_entry_candle=100250.0)
+        os.environ["MOCK_DATA_CSV"] = str(csv_path)
+        # M5 mostra o fundo antes do topo
+        os.environ["MOCK_M5_CSV"] = str(self._m5_csv([
+            ("2026-12-01 11:00", 100340, 100250),
+            ("2026-12-01 11:05", 100750, 100300),
+            ("2026-12-01 11:10", 100600, 100400),
+        ]))
+        cfg = self._cfg()
+        cfg.partial_at = 0.382
+        cfg.intrabar_modo = "m5"
+        trades, _ = ag.run_agent_backtest(cfg, 0, 24, eventos=[])
+        self.assertEqual(trades[0]["resultado"], "LOSS")
+        self.assertEqual(trades[0]["motivo"], "stop")
+
+    def test_intrabar_modo_m5_sem_csv_cai_no_conservador(self) -> None:
+        csv_path = self.dir / "conflito3.csv"
+        _escrever_csv(csv_path, low_entry_candle=100250.0)
+        os.environ["MOCK_DATA_CSV"] = str(csv_path)
+        os.environ["MOCK_M5_CSV"] = str(self.dir / "nao_existe.csv")
+        cfg = self._cfg()
+        cfg.partial_at = 0.382
+        cfg.intrabar_modo = "m5"
+        trades, _ = ag.run_agent_backtest(cfg, 0, 24, eventos=[])
+        self.assertEqual(trades[0]["resultado"], "LOSS")
+        self.assertEqual(trades[0]["motivo"], "stop")
+
+    def test_intrabar_modo_m1_resolve_quando_m5_e_ambiguo(self) -> None:
+        csv_path = self.dir / "conflito_m1.csv"
+        _escrever_csv(csv_path, low_entry_candle=100250.0)
+        os.environ["MOCK_DATA_CSV"] = str(csv_path)
+        # M5 ambíguo: topo e fundo no mesmo candle M5
+        os.environ["MOCK_M5_CSV"] = str(self._m5_csv([
+            ("2026-12-01 11:00", 100750, 100250),
+        ]))
+        # M1 mostra o topo antes do fundo
+        m1_path = self.dir / "m1.csv"
+        m1_path.write_text(
+            "time,open,high,low,close,volume\n"
+            "2026-12-01 11:00,100500,100750,100340,100600,1\n"
+            "2026-12-01 11:01,100600,100700,100250,100300,1\n"
+            "2026-12-01 11:02,100300,100600,100300,100500,1\n",
+            encoding="utf-8")
+        os.environ["MOCK_M1_CSV"] = str(m1_path)
+        cfg = self._cfg()
+        cfg.partial_at = 0.382
+        cfg.intrabar_modo = "m5"
+        tr_m5, _ = ag.run_agent_backtest(cfg, 0, 24, eventos=[])
+        cfg.intrabar_modo = "m1"
+        tr_m1, _ = ag.run_agent_backtest(cfg, 0, 24, eventos=[])
+        self.assertEqual(tr_m5[0]["resultado"], "LOSS")
+        self.assertEqual(tr_m1[0]["resultado"], "WIN")
+        self.assertEqual(tr_m1[0]["motivo"], "be")
 
     def test_parcial_com_volume_2(self) -> None:
         os.environ["MOCK_DATA_CSV"] = str(self.csv_a)
@@ -301,6 +405,51 @@ class TestDadosEAutoTrader(unittest.TestCase):
             self.assertIn("fim_de_semana", rel["problemas"])
             self.assertIn("ohlc_invalido", rel["problemas"])
             self.assertEqual(len(limpos), 1)
+
+    def test_mock_modify_position_e_protecao_no_vigilante(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            p = Path(td) / "m.csv"
+            _escrever_csv(p)
+            os.environ["MOCK_DATA_CSV"] = str(p)
+            memo_orig = auto_trader.memo
+            auto_trader.memo = lambda *a, **k: None
+            try:
+                mock._t_reset_simulation({})
+                r = mock._t_send_order({"side": "BUY", "volume": 1, "sl": 100000.0})
+                mod = mock._t_modify_position({"ticket": r["ticket"], "sl": 100100.0})
+                self.assertEqual(mod["status"], "modified")
+                self.assertEqual(mock._t_get_positions({})[0]["sl"], 100100.0)
+                self.assertIn("error", mock._t_modify_position({"ticket": 999999}))
+
+                # BE + trailing: SL sobe para entry + 0,4R
+                mock._t_reset_simulation({})
+                r = mock._t_send_order({"side": "BUY", "volume": 1, "sl": 100000.0})
+                entry = r["filled_price"]
+                R = entry - 100000.0
+                candle = mock.Candle("2026-12-01 11:30", entry, entry + 0.9 * R,
+                                     entry - 5, entry + 0.9 * R, 1)
+                auto_trader.gerenciar_posicao({"perfil": "equilibrado_50"},
+                                              [candle], {}, {})
+                pos = mock._t_get_positions({})
+                self.assertEqual(len(pos), 1)
+                self.assertAlmostEqual(pos[0]["sl"], round(entry + 0.4 * R, 1), places=1)
+
+                # protetor: já esteve +0,6R e voltou para +0,1R -> fecha
+                mock._t_reset_simulation({})
+                r = mock._t_send_order({"side": "BUY", "volume": 1, "sl": 100000.0})
+                entry = r["filled_price"]
+                R = entry - 100000.0
+                candle = mock.Candle("2026-12-01 11:30", entry, entry + 0.6 * R,
+                                     entry - 5, entry + 0.1 * R, 1)
+                estado: dict = {}
+                auto_trader.gerenciar_posicao({"perfil": "equilibrado_50"},
+                                              [candle], {}, estado)
+                self.assertEqual(mock._t_get_positions({}), [])
+                self.assertEqual(estado.get("trades_hoje"), 1)
+            finally:
+                auto_trader.memo = memo_orig
+                os.environ.pop("MOCK_DATA_CSV", None)
+                mock._t_reset_simulation({})
 
     def test_api_key_env_fallback(self) -> None:
         os.environ["OPENROUTER_API_KEY"] = "test-key"

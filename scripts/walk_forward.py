@@ -38,9 +38,11 @@ def _escrever(path: Path, rows: list[dict]) -> None:
                     for r in rows)
 
 
-def _rodar(csv_path: Path, perfil_nome: str, min_score: float) -> tuple[list[dict], dict]:
+def _rodar(csv_path: Path, perfil_nome: str, min_score: float,
+           intrabar: str = "cons") -> tuple[list[dict], dict]:
     cfg = perfil(perfil_nome)
     cfg.min_score = min_score
+    cfg.intrabar_modo = intrabar
     os.environ["MOCK_DATA_CSV"] = str(csv_path)
     try:
         return run_agent_backtest(cfg, 0, 24)
@@ -69,6 +71,8 @@ def main() -> int:
     ap.add_argument("--perfil", default="equilibrado_50")
     ap.add_argument("--treino-pct", type=float, default=60.0)
     ap.add_argument("--min-scores", default="0.45,0.50,0.55")
+    ap.add_argument("--intrabar", choices=["cons", "cor", "m5", "m1"], default="cons",
+                    help="Ordem dos eventos no candle (padrão: cons)")
     ap.add_argument("--otimista", action="store_true",
                     help="Usa intrabar otimista (padrão: conservador)")
     args = ap.parse_args()
@@ -98,6 +102,7 @@ def main() -> int:
         for ms in scores:
             cfg = perfil(args.perfil)
             cfg.min_score = ms
+            cfg.intrabar_modo = args.intrabar
             if args.otimista:
                 cfg.intrabar_conservador = False
             os.environ["MOCK_DATA_CSV"] = str(p_train)
@@ -114,11 +119,12 @@ def main() -> int:
         print(f"Escolhido no treino por R$: min_score={best_ms:.2f} (R$ {best_brl:+.2f})")
         print("-" * 78)
         for ms in scores:
-            tr, st = _rodar(p_test, args.perfil, ms)
+            tr, st = _rodar(p_test, args.perfil, ms, args.intrabar)
             marca = " <= escolhido" if ms == best_ms else ""
             print(f"[TESTE ] min_score={ms:.2f} | {_resumo(tr, st)}{marca}")
         cfg = perfil(args.perfil)
         cfg.min_score = best_ms
+        cfg.intrabar_modo = args.intrabar
         if args.otimista:
             cfg.intrabar_conservador = False
         os.environ["MOCK_DATA_CSV"] = str(p_test)

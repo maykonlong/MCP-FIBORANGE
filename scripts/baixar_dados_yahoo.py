@@ -79,6 +79,8 @@ def main() -> int:
     ap.add_argument("--symbol", default="^BVSP")
     ap.add_argument("--interval", default="15m")
     ap.add_argument("--range", default="1mo")
+    ap.add_argument("--saida", default=None,
+                    help="CSV de destino (padrão: data/WIN$N_M15.csv)")
     args = ap.parse_args()
 
     print(f"Baixando {args.symbol} interval={args.interval} range={args.range} ...")
@@ -87,13 +89,14 @@ def main() -> int:
         print("ERRO: nenhum candle recebido.")
         return 1
 
-    DATA_CSV.parent.mkdir(parents=True, exist_ok=True)
-    with open(DATA_CSV, "w", newline="", encoding="utf-8") as f:
+    destino = Path(args.saida) if args.saida else DATA_CSV
+    destino.parent.mkdir(parents=True, exist_ok=True)
+    with open(destino, "w", newline="", encoding="utf-8") as f:
         w = csv.DictWriter(f, fieldnames=["time", "open", "high", "low", "close", "volume"])
         w.writeheader()
         w.writerows(candles)
 
-    print(f"[OK] {len(candles)} candles salvos em: {DATA_CSV}")
+    print(f"[OK] {len(candles)} candles salvos em: {destino}")
     print(f"     {candles[0]['time']} -> {candles[-1]['time']}")
     print(f"     último fechamento: {candles[-1]['close']}")
     return 0
